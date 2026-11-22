@@ -12,11 +12,16 @@
   let isLoading = $state(true);
   let errorMessage = $state('');
 
-  // Фильтры (пока оставим, но они не работают с API-данными, так как структура другая)
-  let filterValue = $state('Все');
+  // --- Состояния фильтров ---
+  let searchQuery = $state('');
+  let selectedType = $state('Все');
+  let selectedOwner = $state('Все');
   let sortValue = $state('last_test_at');
 
-  // Загрузка данных с сервера
+  // Автоматические списки для фильтров на основе реальных данных
+  let allTypes = $derived([...new Set(cables.map(c => c.cable_type))]);
+  let allOwners = $derived([...new Set(cables.map(c => c.assignee?.nickname).filter(Boolean))]);
+
   async function loadData() {
     if (!teamId) {
       errorMessage = 'Не указан ID команды';
@@ -54,7 +59,7 @@
     loadData();
   });
 
-  // Функция для цвета (адаптирована под API)
+  // Функция для цвета
   function getCardColor(healthScore: number | null) {
     if (healthScore === null) return 'card-none';
     if (healthScore >= 80) return 'card-green';
@@ -75,11 +80,65 @@
       <p>В этой команде пока нет кабелей.</p>
     </div>
   {:else}
-    <!-- Сетка кабелей -->
+    <!-- Панель фильтров -->
+    <div class="filters-panel">
+      <!-- Поиск -->
+      <div class="search-wrapper">
+        <input type="text" bind:value={searchQuery} placeholder="Поиск по названию" class="search-input" />
+        <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+      </div>
+
+      <!-- Фильтр по типу -->
+      <div class="select-wrapper">
+        <select class="filter-select" bind:value={selectedType}>
+          <option value="Все">Все типы</option>
+          {#each allTypes as type}
+            <option value={type}>{type.toUpperCase()}</option>
+          {/each}
+        </select>
+      </div>
+
+      <!-- Фильтр по владельцу -->
+      <div class="select-wrapper">
+        <select class="filter-select" bind:value={selectedOwner}>
+          <option value="Все">Все владельцы</option>
+          {#each allOwners as owner}
+            <option value={owner}>{owner}</option>
+          {/each}
+        </select>
+      </div>
+
+      <!-- Сортировка -->
+      <div class="select-wrapper">
+        <select class="filter-select" bind:value={sortValue}>
+          <option value="last_test_at">По недавно добавленным</option>
+          <option value="name">По названию</option>
+          <option value="health_score">По Health Score</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Сетка кабелей с применением фильтров -->
     <div class="cables-grid">
-      {#each cables as cable (cable.id)}
+      {#each cables
+        .filter(c => {
+          const matchSearch = c.name.toLowerCase().includes(searchQuery.toLowerCase());
+          const matchType = selectedType === 'Все' || c.cable_type === selectedType;
+          const matchOwner = selectedOwner === 'Все' || (c.assignee?.nickname === selectedOwner);
+          return matchSearch && matchType && matchOwner;
+        })
+        .sort((a, b) => {
+          if (sortValue === 'name') return a.name.localeCompare(b.name);
+          if (sortValue === 'health_score') return (b.health_score || 0) - (a.health_score || 0);
+          const dateA = a.last_test_at ? new Date(a.last_test_at).getTime() : 0;
+          const dateB = b.last_test_at ? new Date(b.last_test_at).getTime() : 0;
+          return dateB - dateA;
+        }) as cable (cable.id)}
+        
         <a href="/teams/cables/{cable.id}?teamId={teamId}" class="cable-card {getCardColor(cable.health_score)}">
-          
           <div class="card-header">
             <h3 class="cable-name">{cable.name}</h3>
             <div class="cable-score-badge">
@@ -105,7 +164,6 @@
               </span>
             </div>
           </div>
-          
         </a>
       {/each}
     </div>
@@ -121,7 +179,22 @@
   .cables-page { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 40px; box-sizing: border-box; overflow-y: auto; }
   .page-title { color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 30px 0; text-align: center; }
   .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 50vh; color: #888; font-size: 18px; }
-  
+
+  /* Панель фильтров */
+  .filters-panel { display: flex; gap: 20px; margin-bottom: 30px; width: 100%; max-width: 1200px; margin-left: auto; margin-right: auto; }
+  .search-wrapper { position: relative; flex: 1; }
+  .search-input { width: 100%; padding: 14px 20px 14px 45px; background-color: #1a1a1a; border: 1px solid #333; border-radius: 25px; color: #fff; font-size: 15px; outline: none; box-sizing: border-box; transition: border-color 0.2s; }
+  .search-input:focus { border-color: #ff7a00; }
+  .search-input::placeholder { color: #777; }
+  .search-icon { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); color: #777; }
+
+  .select-wrapper { flex: 1; position: relative; }
+  .filter-select { width: 100%; padding: 14px 20px; background-color: #1a1a1a; border: 1px solid #333; border-radius: 25px; color: #fff; font-size: 15px; outline: none; appearance: none; cursor: pointer; transition: border-color 0.2s; }
+  .filter-select:focus { border-color: #ff7a00; }
+  .filter-select option { background-color: #1a1a1a; color: #fff; }
+  .select-wrapper::after { content: '▼'; font-size: 10px; position: absolute; right: 20px; top: 50%; transform: translateY(-50%); color: #777; pointer-events: none; }
+
+  /* Сетка кабелей */
   .cables-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; width: 100%; max-width: 1200px; margin: 0 auto; }
   
   .cable-card { border-radius: 16px; padding: 20px; display: flex; flex-direction: column; color: #111; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1); transition: transform 0.2s ease, box-shadow 0.2s ease; cursor: pointer; position: relative; overflow: hidden; text-decoration: none; }
