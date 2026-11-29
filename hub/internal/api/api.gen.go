@@ -119,6 +119,27 @@ type AppOutdatedProblem struct {
 	Type          string        `json:"type"`
 }
 
+// AuditEvent defines model for AuditEvent.
+type AuditEvent struct {
+	// Actor Ссылка на пользователя. `nickname = null` — учётная запись удалена («Удалённый пользователь»).
+	Actor UserRef `json:"actor"`
+
+	// CableId Кабель; может ссылаться на уже удалённый кабель
+	CableId   *Uuid     `json:"cable_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Details Подробности события, например «было / стало»
+	Details map[string]interface{} `json:"details"`
+
+	// Event Тип события — `docs/spec/hub/data-model.md`, раздел 3.6
+	Event string `json:"event"`
+	Id    int64  `json:"id"`
+
+	// SubjectUser Кого пригласили, исключили, назначили
+	SubjectUser *UserRef `json:"subject_user"`
+	TestId      *Uuid    `json:"test_id"`
+}
+
 // Cable defines model for Cable.
 type Cable struct {
 	// ArchivedAt `null` — кабель не в архиве
@@ -273,6 +294,12 @@ type CreatedInvitation struct {
 
 	// Token Токен для ссылки; показывается один раз
 	Token string `json:"token"`
+}
+
+// EventPage defines model for EventPage.
+type EventPage struct {
+	Items []AuditEvent `json:"items"`
+	Total int          `json:"total"`
 }
 
 // FieldError defines model for FieldError.
@@ -892,6 +919,18 @@ type ListCablesParamsHealth string
 // ListCablesParamsSort defines parameters for ListCables.
 type ListCablesParamsSort string
 
+// ListEventsParams defines parameters for ListEvents.
+type ListEventsParams struct {
+	// Event Тип события, например `cable.updated`
+	Event *string `form:"event,omitempty" json:"event,omitempty"`
+
+	// ActorId Кто совершил действие
+	ActorId *Uuid   `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+	CableId *Uuid   `form:"cable_id,omitempty" json:"cable_id,omitempty"`
+	Limit   *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset  *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -1351,6 +1390,9 @@ type ServerInterface interface {
 	// Каталог кабелей команды
 	// (GET /api/v1/teams/{teamId}/cables)
 	ListCables(c *gin.Context, teamId TeamId, params ListCablesParams)
+	// Журнал действий команды
+	// (GET /api/v1/teams/{teamId}/events)
+	ListEvents(c *gin.Context, teamId TeamId, params ListEventsParams)
 	// Действующие приглашения
 	// (GET /api/v1/teams/{teamId}/invitations)
 	ListInvitations(c *gin.Context, teamId TeamId)
@@ -2121,6 +2163,77 @@ func (siw *ServerInterfaceWrapper) ListCables(c *gin.Context) {
 	siw.Handler.ListCables(c, teamId, params)
 }
 
+// ListEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListEvents(c *gin.Context) {
+
+	var err error
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId TeamId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", c.Param("teamId"), &teamId, runtime.BindStyledParameterOptions{Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter teamId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	c.Set(BearerAuthScopes, []string{})
+
+	c.Set(CookieAuthScopes, []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEventsParams
+
+	// ------------- Optional query parameter "event" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "event", c.Request.URL.Query(), &params.Event)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter event: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "actor_id" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "actor_id", c.Request.URL.Query(), &params.ActorId)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter actor_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "cable_id" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "cable_id", c.Request.URL.Query(), &params.CableId)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter cable_id: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "limit", c.Request.URL.Query(), &params.Limit)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter limit: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "offset", c.Request.URL.Query(), &params.Offset)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter offset: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListEvents(c, teamId, params)
+}
+
 // ListInvitations operation middleware
 func (siw *ServerInterfaceWrapper) ListInvitations(c *gin.Context) {
 
@@ -2478,6 +2591,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/api/v1/teams/:teamId", wrapper.GetTeam)
 	router.PATCH(options.BaseURL+"/api/v1/teams/:teamId", wrapper.UpdateTeam)
 	router.GET(options.BaseURL+"/api/v1/teams/:teamId/cables", wrapper.ListCables)
+	router.GET(options.BaseURL+"/api/v1/teams/:teamId/events", wrapper.ListEvents)
 	router.GET(options.BaseURL+"/api/v1/teams/:teamId/invitations", wrapper.ListInvitations)
 	router.POST(options.BaseURL+"/api/v1/teams/:teamId/invitations", wrapper.CreateInvitation)
 	router.POST(options.BaseURL+"/api/v1/teams/:teamId/leave", wrapper.LeaveTeam)
@@ -3752,6 +3866,57 @@ func (response ListCables403ApplicationProblemPlusJSONResponse) VisitListCablesR
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListEventsRequestObject struct {
+	TeamId TeamId `json:"teamId"`
+	Params ListEventsParams
+}
+
+type ListEventsResponseObject interface {
+	VisitListEventsResponse(w http.ResponseWriter) error
+}
+
+type ListEvents200JSONResponse EventPage
+
+func (response ListEvents200JSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListEvents400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListEvents400ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListEvents401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListEvents401ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListEvents403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListEvents403ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListInvitationsRequestObject struct {
 	TeamId TeamId `json:"teamId"`
 }
@@ -4376,6 +4541,9 @@ type StrictServerInterface interface {
 	// Каталог кабелей команды
 	// (GET /api/v1/teams/{teamId}/cables)
 	ListCables(ctx context.Context, request ListCablesRequestObject) (ListCablesResponseObject, error)
+	// Журнал действий команды
+	// (GET /api/v1/teams/{teamId}/events)
+	ListEvents(ctx context.Context, request ListEventsRequestObject) (ListEventsResponseObject, error)
 	// Действующие приглашения
 	// (GET /api/v1/teams/{teamId}/invitations)
 	ListInvitations(ctx context.Context, request ListInvitationsRequestObject) (ListInvitationsResponseObject, error)
@@ -5234,6 +5402,34 @@ func (sh *strictHandler) ListCables(ctx *gin.Context, teamId TeamId, params List
 		ctx.Status(http.StatusInternalServerError)
 	} else if validResponse, ok := response.(ListCablesResponseObject); ok {
 		if err := validResponse.VisitListCablesResponse(ctx.Writer); err != nil {
+			ctx.Error(err)
+		}
+	} else if response != nil {
+		ctx.Error(fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEvents operation middleware
+func (sh *strictHandler) ListEvents(ctx *gin.Context, teamId TeamId, params ListEventsParams) {
+	var request ListEventsRequestObject
+
+	request.TeamId = teamId
+	request.Params = params
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListEvents(ctx, request.(ListEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEvents")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		ctx.Error(err)
+		ctx.Status(http.StatusInternalServerError)
+	} else if validResponse, ok := response.(ListEventsResponseObject); ok {
+		if err := validResponse.VisitListEventsResponse(ctx.Writer); err != nil {
 			ctx.Error(err)
 		}
 	} else if response != nil {
