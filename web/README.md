@@ -29,6 +29,7 @@ npm run dev
 
 - Серверной части у SvelteKit нет (`ssr = false` в `src/routes/+layout.ts`): файлы `+page.server.ts`, `+server.ts` и form actions не работают. Данные берутся только из API Hub.
 - После `git pull`, если изменился `package-lock.json`, выполните `npm install`.
+- Кнопка входа через Telegram появляется, только если задан `VITE_TELEGRAM_BOT_ID` — id бота, часть его токена до двоеточия. Локально — в `web/.env` (в git не попадает), в образ его передаёт workflow деплоя ([deploy/README.md](../deploy/README.md)).
 
 ### Структура папки web
 web/

@@ -10,6 +10,9 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 COPY web/ ./
+# Id бота Telegram Login Widget — часть токена до двоеточия; у dev и prod свои боты.
+# Пусто — кнопки входа через Telegram в вебе нет. Vite берёт VITE_* из окружения сборки.
+ARG VITE_TELEGRAM_BOT_ID=
 RUN npm run build
 
 FROM golang:1.23 AS build

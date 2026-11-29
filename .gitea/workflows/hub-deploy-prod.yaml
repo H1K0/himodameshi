@@ -36,7 +36,8 @@ jobs:
         run: |
           # Контекст — корень репозитория: в образ входят hub/ и web/ (ADR-015).
           # Неизменившаяся часть берётся из кеша Docker хоста, её стадия не пересобирается.
-          docker build -f hub/Dockerfile -t "$IMAGE:$TAG" .
+          docker build -f hub/Dockerfile -t "$IMAGE:$TAG" \
+            --build-arg VITE_TELEGRAM_BOT_ID="${{ vars.TELEGRAM_BOT_ID_PROD }}" .
           docker push "$IMAGE:$TAG"
 
       - name: Развёртывание

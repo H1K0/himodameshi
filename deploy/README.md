@@ -76,6 +76,13 @@ container:
 - переменная `REGISTRY_USER` — пользователь Gitea, от имени которого публикуются образы;
 - секрет `REGISTRY_TOKEN` — его токен доступа с правом `write:package`.
 
+### Telegram
+
+Для dev и prod — разные боты, у каждого в @BotFather через `/setdomain` указан домен окружения ([ADR-016](../docs/adr/016-telegram-login-widget.md)).
+
+- Токен бота — `TELEGRAM_BOT_TOKEN` в `hub.env` окружения.
+- Id бота (часть токена до двоеточия) встраивается в веб при сборке образа: переменные `TELEGRAM_BOT_ID_DEV` и `TELEGRAM_BOT_ID_PROD` в настройках репозитория → Actions. Без них кнопки входа через Telegram в вебе нет.
+
 ### nginx
 
 `dev.himo.hakoniwa.ru` → `http://127.0.0.1:6746`, `himo.hakoniwa.ru` → `http://127.0.0.1:6744`, с заголовками `X-Forwarded-For` и `X-Forwarded-Proto`. Для dev — ещё `X-Robots-Tag: noindex`.
