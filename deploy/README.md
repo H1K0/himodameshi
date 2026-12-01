@@ -9,7 +9,7 @@
 
 Workflow: [`hub-deploy-dev.yaml`](../.gitea/workflows/hub-deploy-dev.yaml) — при слиянии в `dev`, [`hub-deploy-prod.yaml`](../.gitea/workflows/hub-deploy-prod.yaml) — по тегу `hub/vX.Y.Z`.
 
-Веб (`web/`) отдельно не разворачивается: собранная SPA входит в образ Hub и раздаётся тем же сервером из `STATIC_DIR` ([ADR-015](../docs/adr/015-hub-stack.md)). Поэтому оба workflow запускаются и при изменениях в `web/`, а образ собирается из корня репозитория: `docker build -f hub/Dockerfile .`. Стадии веба и сервера в `hub/Dockerfile` кешируются независимо: если изменился только `hub/`, сборка веба берётся из кеша Docker хоста, и наоборот. Сборку веба в PR проверяет [`web-ci.yaml`](../.gitea/workflows/web-ci.yaml).
+Образ объединяет Hub, собранную SPA и справку Scalar. Hub раздаёт статику из `STATIC_DIR`, страницу справки по `/docs` и исходный контракт по `/openapi.yaml`. Dev-образ пересобирается в том числе при изменениях в `web/` и `contracts/openapi.yaml`. Для сборки запустите `docker build -f hub/Dockerfile .` из корня репозитория. Стадии веба, Go-сервера и Scalar кешируются независимо. Сборку веба в PR проверяет [`web-ci.yaml`](../.gitea/workflows/web-ci.yaml).
 
 ## Окружения
 
@@ -95,4 +95,5 @@ container:
 deploy/deploy.sh dev sha-1a2b3c4
 ```
 
-Логи — `docker compose -p himo-hub-dev logs hub`.
+Логи — `docker logs --tail 100 -f himo-hub-dev-hub-1` (для prod — `himo-hub-prod-hub-1`).
+Возьмите `X-Request-ID` из заголовка ответа Hub, чтобы найти записи этого запроса по полю `request_id`. В записи `request completed` есть метод, шаблон маршрута, HTTP-статус, длительность в миллисекундах и ID пользователя при наличии сеанса.

@@ -1,6 +1,6 @@
 # Правила работы с репозиторием
 
-Версия 1.3 · Ноябрь 2026
+Версия 1.4 · Декабрь 2026
 
 Этот документ описывает, как устроен репозиторий проекта **Himo** и как вносить в него изменения: ветки, коммиты, Pull Request, ревью, проверки и тесты.
 Как оформлять сам код и документацию — в [STYLEGUIDE.md](STYLEGUIDE.md).
@@ -12,15 +12,20 @@
 
 ```
 himodameshi/
-├── .gitea/                    # Шаблон PR, CODEOWNERS
+├── .gitea/                    # CI/CD, шаблон PR, CODEOWNERS
 ├── app/                       # Мобильное приложение (Flutter)
+├── himo_api/                  # Сгенерированный Dart-клиент Hub
+├── hub/                       # Go-сервер, Dockerfile, миграции и SQL
+├── web/                       # Веб-интерфейс Hub (SvelteKit)
 ├── contracts/                 # Контракт API Himo Hub (OpenAPI)
+├── deploy/                    # Серверный Compose и скрипт деплоя
 ├── firmware/                  # Прошивка ESP32-S3 — заморожено
 ├── hardware/                  # Схемы, BOM, даташиты — заморожено
 ├── docs/                      # Документация
 │   ├── spec/                  # Спецификации, ФТТ
 │   ├── adr/                   # Архитектурные решения
 │   └── assets/                # Диаграммы и прочее
+├── compose.yaml               # Локальный Hub с PostgreSQL
 ├── .gitignore
 ├── .pre-commit-config.yaml    # Проверки перед коммитом
 ├── CONTRIBUTING.md
@@ -28,7 +33,7 @@ himodameshi/
 └── STYLEGUIDE.md              # Стиль кода и документации
 ```
 
-Каждая папка верхнего уровня — это отдельный технологический стек. Внутренняя структура каждой папки остаётся на усмотрение ответственного за неё. Единственное жёсткое правило — не смешивать стеки между папками.
+Код компонентов, контракты, развёртывание и документация лежат в отдельных каталогах. Внутреннюю структуру каталога определяет ответственный за него.
 
 `firmware/` и `hardware/` заморожены: реализация прибора отложена, файлы остаются в репозитории как проработанный замысел.
 
@@ -276,7 +281,11 @@ Scope строго соответствует папке верхнего уро
 | Коммит         | Папка             | Когда использовать                                                           |
 | -------------- | ----------------- | ---------------------------------------------------------------------------- |
 | `…(app)`       | `app/`            | любые изменения в приложении                                                 |
+| `…(himo_api)`  | `himo_api/`       | сгенерированный Dart-клиент Hub                                              |
+| `…(hub)`       | `hub/`            | сервер Hub, запросы, миграции и Dockerfile                                   |
+| `…(web)`       | `web/`            | веб-интерфейс Hub                                                            |
 | `…(contracts)` | `contracts/`      | контракт API (`openapi.yaml`)                                                |
+| `…(deploy)`    | `deploy/`         | настройка серверного развёртывания                                           |
 | `…(firmware)`  | `firmware/`       | любые изменения в прошивке                                                   |
 | `…(hardware)`  | `hardware/`       | схемы, BOM, даташиты                                                         |
 | `docs(spec)`   | `docs/spec/`      | ФТТ, архитектурные описания                                                  |
@@ -518,13 +527,49 @@ git merge --abort           # возвращает всё к состоянию 
 
 ### Мобильное приложение
 
-**Требования:** Flutter SDK 3.x.
+Для тестов приложения используйте Flutter SDK 3.41.6 (версия CI).
 
 ```bash
 cd app
 flutter pub get
 flutter test
 ```
+
+### Himo Hub
+
+Для тестов Hub нужны Go 1.23 и Docker. Интеграционные тесты очищают таблицы между сценариями, поэтому запустите для них отдельную базу. Выполните команды из корня репозитория в Bash или WSL.
+
+```bash
+docker run --rm -d --name himo-hub-tests \
+  -e POSTGRES_DB=himo_test -e POSTGRES_USER=himo -e POSTGRES_PASSWORD=himo \
+  -p 127.0.0.1:55432:5432 postgres:14.20-alpine
+
+until docker exec himo-hub-tests pg_isready -h 127.0.0.1 -U himo -d himo_test; do
+  sleep 1
+done
+
+cd hub
+profile=$(mktemp)
+TEST_DATABASE_URL='postgres://himo:himo@localhost:55432/himo_test?sslmode=disable' \
+  go test -count=1 -covermode=atomic -coverpkg=./... -coverprofile="$profile" ./...
+go tool cover -func="$profile" | tail -n 1
+rm "$profile"
+docker stop himo-hub-tests
+```
+
+Для модульных тестов достаточно `go test ./...` из `hub/`. Без `TEST_DATABASE_URL` интеграционные сценарии пропускаются. В [CI Hub](.gitea/workflows/hub-ci.yaml) они запускаются с отдельным контейнером PostgreSQL и общим порогом покрытия 60%.
+
+### Веб-интерфейс Hub
+
+Для сборки веба используйте Node.js 24.
+
+```bash
+cd web
+npm ci
+npm run build
+```
+
+Команда проверяет сборку SPA, как в [CI веба](.gitea/workflows/web-ci.yaml). Запуск интерфейса для ручной проверки описан в [web/README.md](web/README.md).
 
 ---
 
@@ -563,3 +608,4 @@ flutter test
 | 1.1    | Папка `contracts/` и scope `contracts` для контракта API                                                                                                                                                                                                                                                                                                                                            |
 | 1.2    | Раздел «Исправления»: попутные исправления отдельными задачами ([ADR-026](docs/adr/026-incidental-fixes.md)), хотфиксы веткой `hotfix/YG-N` от `master` с переносом в `dev` через merge commit ([ADR-024](docs/adr/024-hotfix-branches.md)). Тип `merge` — и для переноса хотфикса                                                                                                                  |
 | 1.3    | Ссылки на [STYLEGUIDE.md](STYLEGUIDE.md): в структуре репозитория, в scope коммитов и в правилах code review                                                                                                                                                                                                                                                                                        |
+| 1.4    | Актуализированы структура монорепозитория, области коммитов и запуск проверок Hub и веба. |

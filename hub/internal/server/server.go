@@ -48,7 +48,7 @@ func New(db DB, cfg config.Config, log *slog.Logger) *Server {
 		q:           store.New(db),
 		cfg:         cfg,
 		publicURL:   strings.TrimRight(cfg.PublicURL, "/"),
-		log:         log,
+		log:         slog.New(requestLogHandler{log.Handler()}),
 		pingTimeout: defaultPingTimeout,
 		limiter:     newRateLimiter(authAttemptsLimit, authAttemptsPeriod),
 		now:         time.Now,
@@ -63,7 +63,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	if err := r.SetTrustedProxies(s.cfg.TrustedProxies); err != nil {
 		return nil, err
 	}
-	r.Use(gin.Recovery(), s.handleErrors, s.checkAppVersion)
+	r.Use(s.logRequest, gin.CustomRecoveryWithWriter(nil, s.recoverRequest), s.handleErrors, s.checkAppVersion)
 
 	strict := api.NewStrictHandler(s, []api.StrictMiddlewareFunc{s.limitAuthAttempts})
 	api.RegisterHandlersWithOptions(r, strict, api.GinServerOptions{
@@ -74,6 +74,7 @@ func (s *Server) Handler() (http.Handler, error) {
 		},
 	})
 	if s.cfg.StaticDir != "" {
+		r.Match([]string{http.MethodGet, http.MethodHead}, "/docs", s.serveDocs)
 		r.NoRoute(s.serveStatic)
 	}
 	return r, nil

@@ -25,6 +25,8 @@ func TestServeStatic(t *testing.T) {
 	dir := filepath.Join(parent, "static")
 	files := map[string]string{
 		"index.html":                "index",
+		"docs/index.html":           "api reference",
+		"openapi.yaml":              "openapi: 3.0.3",
 		"logo.png":                  "logo",
 		"_app/immutable/app.abc.js": "app",
 	}
@@ -58,6 +60,8 @@ func TestServeStatic(t *testing.T) {
 			wantCode: http.StatusOK, wantBody: "app", wantCache: "public, max-age=31536000, immutable",
 		},
 		{name: "корень", method: http.MethodGet, path: "/", wantCode: http.StatusOK, wantBody: "index", wantCache: "no-cache"},
+		{name: "документация API", method: http.MethodGet, path: "/docs", wantCode: http.StatusOK, wantBody: "api reference", wantCache: "no-cache"},
+		{name: "контракт API", method: http.MethodGet, path: "/openapi.yaml", wantCode: http.StatusOK, wantBody: "openapi: 3.0.3"},
 		{name: "маршрут SPA", method: http.MethodGet, path: "/teams/cables/42", wantCode: http.StatusOK, wantBody: "index", wantCache: "no-cache"},
 		{name: "каталог", method: http.MethodGet, path: "/_app/immutable", wantCode: http.StatusOK, wantBody: "index", wantCache: "no-cache"},
 		// path.Clean не выпускает за STATIC_DIR, а http.ServeFile ещё и отклоняет пути с "..".

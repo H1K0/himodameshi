@@ -22,6 +22,10 @@ info:
     Если версия ниже минимальной, любой запрос получает `426` с `code: app_outdated`
     и полем `min_app_version`. Запросы без заголовка (веб) не проверяются.
 
+    ## Идентификатор запроса
+
+    Hub возвращает `X-Request-ID` в HTTP-ответе. По нему можно найти запись в журнале сервера.
+
     ## Ошибки
 
     Ошибки — по RFC 9457 (`application/problem+json`). Поле `code` — машиночитаемый код,
@@ -187,6 +191,7 @@ paths:
       tags: [auth]
       operationId: logout
       summary: Завершить текущий сеанс
+      description: Отзывает токен, с которым пришёл запрос. Другие сеансы пользователя остаются активны.
       responses:
         '204':
           description: Сеанс завершён; веб-cookie удаляется
@@ -209,6 +214,7 @@ paths:
       tags: [profile]
       operationId: getMe
       summary: Профиль текущего пользователя
+      description: Возвращает данные владельца сеанса и сведения о привязке Telegram.
       responses:
         '200':
           description: Профиль
@@ -220,6 +226,7 @@ paths:
       tags: [profile]
       operationId: updateMe
       summary: Смена ника
+      description: Устанавливает новый уникальный ник текущего пользователя.
       requestBody:
         required: true
         content:
@@ -260,6 +267,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+            example: { current_password: example-current-password, new_password: example-new-password }
       responses:
         '204':
           description: Пароль изменён
@@ -290,6 +298,7 @@ paths:
       tags: [profile]
       operationId: unlinkTelegram
       summary: Отвязка Telegram
+      description: Удаляет привязку Telegram к текущей учётной записи.
       responses:
         '204':
           description: Telegram отвязан
@@ -308,7 +317,9 @@ paths:
       parameters:
         - name: deleted
           in: query
+          description: Показывать удалённые команды, доступные владельцу для восстановления
           schema: { type: boolean, default: false }
+          example: true
       responses:
         '200':
           description: Список команд
@@ -326,6 +337,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CreateTeamRequest' }
+            example: { name: Студия, description: Общий парк аудиокабелей }
       responses:
         '201':
           description: Команда создана
@@ -342,6 +354,7 @@ paths:
       tags: [teams]
       operationId: getTeam
       summary: Команда
+      description: Возвращает данные команды, если текущий пользователь в ней состоит.
       responses:
         '200':
           description: Команда
@@ -360,6 +373,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/UpdateTeamRequest' }
+            example: { description: Кабели большой студии }
       responses:
         '200':
           description: Команда обновлена
@@ -451,6 +465,7 @@ paths:
       tags: [teams]
       operationId: listMembers
       summary: Участники команды
+      description: Возвращает список участников с их ролями.
       responses:
         '200':
           description: Участники
@@ -509,6 +524,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/CreateInvitationRequest' }
+            example: { expires_in_days: 14 }
       responses:
         '201':
           description: Приглашение создано
@@ -587,11 +603,15 @@ paths:
           in: query
           description: Поиск по имени без учёта регистра
           schema: { type: string, maxLength: 100 }
+          example: XLR
         - name: cable_type
           in: query
+          description: Тип разъёма
           schema: { $ref: '#/components/schemas/CableType' }
+          example: xlr
         - name: color
           in: query
+          description: Цветная метка кабеля
           schema: { $ref: '#/components/schemas/Color' }
         - name: health
           in: query
@@ -601,6 +621,7 @@ paths:
           schema:
             type: string
             enum: [green, yellow, red, none]
+          example: green
         - name: assignee
           in: query
           description: ID ответственного или `none` — без ответственного
@@ -610,15 +631,20 @@ paths:
           in: query
           description: '`true` — только архивные, `false` — только не в архиве'
           schema: { type: boolean, default: false }
+          example: true
         - name: sort
           in: query
+          description: Поле сортировки
           schema:
             type: string
             enum: [last_test_at, name, health_score]
             default: last_test_at
+          example: health_score
         - name: order
           in: query
+          description: Направление сортировки кабелей
           schema: { $ref: '#/components/schemas/SortOrder' }
+          example: desc
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
@@ -638,6 +664,7 @@ paths:
       tags: [cables]
       operationId: getCable
       summary: Кабель
+      description: Возвращает паспорт кабеля из команды текущего пользователя.
       responses:
         '200':
           description: Кабель
@@ -713,6 +740,7 @@ paths:
       tags: [cables]
       operationId: unarchiveCable
       summary: Вернуть кабель из архива
+      description: Возвращает кабель в активный каталог команды.
       responses:
         '200':
           description: Кабель возвращён из архива
@@ -736,7 +764,9 @@ paths:
       parameters:
         - name: order
           in: query
+          description: Направление сортировки по времени теста
           schema: { $ref: '#/components/schemas/SortOrder' }
+          example: desc
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
@@ -783,6 +813,7 @@ paths:
         content:
           application/json:
             schema: { $ref: '#/components/schemas/InvalidationRequest' }
+            example: { reason: Кабель был подключён не до конца }
       responses:
         '200':
           description: Тест помечен
@@ -885,12 +916,14 @@ paths:
           in: query
           description: Тип события, например `cable.updated`
           schema: { type: string }
+          example: cable.updated
         - name: actor_id
           in: query
           description: Кто совершил действие
           schema: { $ref: '#/components/schemas/Uuid' }
         - name: cable_id
           in: query
+          description: ID кабеля, к которому относится действие
           schema: { $ref: '#/components/schemas/Uuid' }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
@@ -911,6 +944,8 @@ paths:
       operationId: createInsight
       summary: Комментарий к результатам теста
       description: |
+        Запланировано. В текущей сборке Hub маршрут ещё не зарегистрирован.
+
         Без учётной записи. Повторный запрос с теми же данными возвращает тот же комментарий
         без обращения к модели. Ограничения: частота запросов с одного IP (`rate_limited`)
         и общий дневной лимит обращений к модели (`insights_unavailable`).
@@ -938,6 +973,8 @@ paths:
       operationId: getTestInsight
       summary: Комментарий к тесту
       description: |
+        Запланировано. В текущей сборке Hub маршрут ещё не зарегистрирован.
+
         Для веба. Если комментарий уже привязан к тесту — возвращает его. Если нет — запрашивает
         его так же, как `POST /api/v1/insights`, привязывает к тесту и возвращает.
         Привязанный комментарий больше не меняется.
@@ -958,6 +995,7 @@ paths:
       tags: [service]
       operationId: health
       summary: Проверка сервера и БД
+      description: Проверяет соединение с PostgreSQL. Эндпоинт используется Docker и мониторингом.
       security: []
       responses:
         '200':
@@ -965,11 +1003,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
+              example: { status: ok }
         '503':
           description: БД недоступна
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
+              example: { status: unavailable }
 
 components:
   securitySchemes:
@@ -995,26 +1035,31 @@ components:
       name: teamId
       in: path
       required: true
+      description: ID команды
       schema: { $ref: '#/components/schemas/Uuid' }
     CableId:
       name: cableId
       in: path
       required: true
+      description: ID кабеля
       schema: { $ref: '#/components/schemas/Uuid' }
     TestId:
       name: testId
       in: path
       required: true
+      description: ID теста
       schema: { $ref: '#/components/schemas/Uuid' }
     UserId:
       name: userId
       in: path
       required: true
+      description: ID участника команды
       schema: { $ref: '#/components/schemas/Uuid' }
     InvitationId:
       name: invitationId
       in: path
       required: true
+      description: ID приглашения
       schema: { $ref: '#/components/schemas/Uuid' }
     InvitationToken:
       name: token
@@ -1022,14 +1067,19 @@ components:
       required: true
       description: Токен из ссылки-приглашения
       schema: { type: string, maxLength: 64 }
+      example: demo-invitation-token
     Limit:
       name: limit
       in: query
+      description: Максимальное число объектов на странице
       schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      example: 20
     Offset:
       name: offset
       in: query
+      description: Число объектов, которые нужно пропустить
       schema: { type: integer, minimum: 0, default: 0 }
+      example: 0
 
   responses:
     BadRequest:
