@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
 import 'dart:ui';
 import '/data/test_models.dart';
 import '/data/database_helper.dart';
@@ -6,6 +7,8 @@ import '/data/auth_store.dart';
 import '/data/sync/himo_client.dart';
 import 'package:himo_api/himo_api.dart' hide Color, CableType;
 import '/data/sync/sync_engine.dart';
+import '/domain/freq_response_stats.dart';
+import 'login_sheet.dart';
 import 'testing_screen.dart';
 import 'testing_results_screen.dart';
 
@@ -27,6 +30,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
   Map<String, dynamic>? _cableData;
   bool _isLoading = true;
   String _error = '';
+  String? _teamName; // имя команды, если кабель выгружен в Hub
 
   String get _cableName => _cableData?['name'] ?? 'Загрузка...';
   String get _cableType => _cableData?['cable_type'] ?? 'unknown';
@@ -58,6 +62,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
         _cableData = data;
         _isLoading = false;
       });
+      await _loadTeamName();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -65,6 +70,26 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  /// Имя команды для Hub-карточки (кабель выгружен — team_id задан).
+  Future<void> _loadTeamName() async {
+    final teamId = _cableData?['team_id'];
+    if (teamId == null) {
+      if (mounted) setState(() => _teamName = null);
+      return;
+    }
+    final auth = AuthStore();
+    await auth.load();
+    if (!auth.isLoggedIn) {
+      if (mounted) setState(() => _teamName = 'Команда в Hub');
+      return;
+    }
+    final teams = await HimoClient().listTeams();
+    final team = teams.any((t) => t.id == teamId)
+        ? teams.firstWhere((t) => t.id == teamId)
+        : null;
+    if (mounted) setState(() => _teamName = team?.name ?? 'Команда в Hub');
   }
 
   Future<void> _saveName(String newName) async {
@@ -84,18 +109,20 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     Navigator.pop(context);
   }
 
-  /// Выгрузить кабель в Himo Hub: выбрать команду (GET /api/v1/teams) и
-  /// назначить team_id — кабель и его тесты уйдут на сервер при следующем push
-  /// (sync.md §3.1, секция cables).
+  /// Выгрузить кабель в Himo Hub (прототип cable-hub): выбрать команду
+  /// (GET /api/v1/teams) и назначить team_id — кабель и его тесты уйдут
+  /// на сервер при следующем push (sync.md §3.1). Без входа — сначала шит
+  /// входа, после успеха шит выгрузки открывается снова.
   Future<void> _showUploadToTeamSheet() async {
     final auth = AuthStore();
     await auth.load();
-    if (!auth.isLoggedIn && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Войдите в Himo Hub в настройках'),
-          backgroundColor: Color(0xFF1F1F1F),
-        ),
+    if (!auth.isLoggedIn) {
+      if (!mounted) return;
+      showHimoLoginSheet(
+        context,
+        onSuccess: () {
+          if (mounted) _showUploadToTeamSheet();
+        },
       );
       return;
     }
@@ -128,8 +155,13 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Выберите команду — кабель и его тесты уйдут на сервер.',
-                  style: TextStyle(fontSize: 11, color: Color(0xFF888888)),
+                  'Выберите команду. Кабель будет принадлежать ей, '
+                  'перенести его в другую команду нельзя.',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Color(0xFF888888),
+                    height: 1.5,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 ...teams.map((t) => _teamTile(t, sheetCtx)),
@@ -152,7 +184,6 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
   Widget _teamTile(Team team, BuildContext sheetCtx) {
     final name = team.name;
     final isPersonal = team.isPersonal;
-    final members = team.memberCount;
     return InkWell(
       onTap: () async {
         Navigator.pop(sheetCtx);
@@ -199,7 +230,11 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${isPersonal ? "Личное" : "Команда"} · $members уч.',
+                    isPersonal
+                        ? 'личное пространство'
+                        : (team.role == TeamRole.owner
+                              ? 'владелец'
+                              : 'участник'),
                     style: const TextStyle(
                       fontSize: 10,
                       color: Color(0xFF666666),
@@ -217,6 +252,305 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
         ),
       ),
     );
+  }
+
+  // ---------- Hub-карточка (прототип cable-hub) ----------
+
+  Widget _buildHubCard() {
+    final inHub = _cableData?['team_id'] != null;
+    final assignee = _cableData?['assignee_id'];
+    final iconColor = inHub ? const Color(0xFF97C459) : const Color(0xFF666666);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF111111),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFF1F1F1F)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_outlined, size: 16, color: iconColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  inHub ? (_teamName ?? 'Команда в Hub') : 'Только на телефоне',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: inHub
+                        ? const Color(0xFFFAFAFA)
+                        : const Color(0xFFAAAAAA),
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  inHub
+                      ? 'В Hub · ответственный: ${assignee != null ? 'назначен' : 'не назначен'}'
+                      : 'В Hub не выгружен',
+                  style: const TextStyle(fontSize: 9, color: Color(0xFF666666)),
+                ),
+              ],
+            ),
+          ),
+          if (!inHub)
+            GestureDetector(
+              onTap: _showUploadToTeamSheet,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF9F27).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: const Color(0xFFEF9F27).withValues(alpha: 0.45),
+                  ),
+                ),
+                child: const Text(
+                  'Выгрузить',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFFEF9F27),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- «Поделиться» (прототип share-sheet) ----------
+
+  void _openShareSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0F0F0F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        Widget option(
+          IconData icon,
+          String title,
+          String subtitle,
+          VoidCallback onTap,
+        ) {
+          return GestureDetector(
+            onTap: () {
+              Navigator.pop(sheetCtx);
+              onTap();
+            },
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF111111),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF1F1F1F)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1A1A1A),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: const Color(0xFF2A2A2A)),
+                    ),
+                    child: Icon(icon, size: 16, color: const Color(0xFFEF9F27)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFFFAFAFA),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Color(0xFF666666),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2A2A2A),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Поделиться',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFFFAFAFA),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                option(
+                  Icons.image_outlined,
+                  'Карточка кабеля',
+                  'Картинка',
+                  () => _shareStub('Карточка кабеля (в разработке)'),
+                ),
+                option(
+                  Icons.picture_as_pdf_outlined,
+                  'Паспорт кабеля',
+                  '${_cableName.replaceAll(' ', '-')}_passport.pdf',
+                  () => _shareStub('Паспорт кабеля (в разработке)'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _shareStub(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: const Color(0xFF1F1F1F),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  // ---------- форматирование ----------
+
+  /// «12 фев» из unix-секунд.
+  String _shortDate(dynamic ts) {
+    final int? seconds = ts is int ? ts : int.tryParse(ts?.toString() ?? '');
+    if (seconds == null || seconds == 0) return '—';
+    final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    const months = [
+      'янв',
+      'фев',
+      'мар',
+      'апр',
+      'мая',
+      'июн',
+      'июл',
+      'авг',
+      'сен',
+      'окт',
+      'ноя',
+      'дек',
+    ];
+    return '${d.day} ${months[d.month - 1]}';
+  }
+
+  /// «Сегодня · 14:32» / «Вчера · 09:10» / «2 апреля».
+  String _sessionDate(dynamic ts) {
+    final int? seconds = ts is int ? ts : int.tryParse(ts?.toString() ?? '');
+    if (seconds == null || seconds == 0) return '—';
+    final d = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    final now = DateTime.now();
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    final today = DateTime(now.year, now.month, now.day);
+    final date = DateTime(d.year, d.month, d.day);
+    if (date == today) return 'Сегодня · $hh:$mm';
+    if (date == today.subtract(const Duration(days: 1))) {
+      return 'Вчера · $hh:$mm';
+    }
+    const months = [
+      'января',
+      'февраля',
+      'марта',
+      'апреля',
+      'мая',
+      'июня',
+      'июля',
+      'августа',
+      'сентября',
+      'октября',
+      'ноября',
+      'декабря',
+    ];
+    return '${d.day} ${months[d.month - 1]}';
+  }
+
+  /// Последняя сессия (новейшая) или null.
+  Map<String, dynamic>? get _lastSession {
+    final history = _cableData?['history'] as List?;
+    if (history == null || history.isEmpty) return null;
+    return history.first as Map<String, dynamic>;
+  }
+
+  /// CMRR последней сессии, дБ (или null).
+  double? get _lastCmrrDb {
+    final cmrr = _lastSession?['cmrr'] as Map<String, dynamic>?;
+    if (cmrr == null) return null;
+    return (cmrr['value_db'] as num?)?.toDouble();
+  }
+
+  /// Спад АЧХ на 20 кГц последней сессии, дБ (или null).
+  String? get _lastFreqAt20khz {
+    final s = _lastSession;
+    return s == null ? null : _freqAt20khz(s);
+  }
+
+  /// Спад АЧХ на 20 кГц для конкретной сессии из истории, дБ (или null).
+  String? _freqAt20khz(Map<String, dynamic> session) {
+    final freq = session['freq_response'] as Map<String, dynamic>?;
+    if (freq == null) return null;
+    final pointsRaw = freq['points'];
+    if (pointsRaw == null) return null;
+    try {
+      final decoded = jsonDecode(pointsRaw.toString());
+      if (decoded is! List || decoded.length < 30) return null;
+      final values = decoded.map((e) => (e as num).toDouble()).toList();
+      final v = FreqMetrics.fromValues(values).valueAt20khz;
+      return v == '—' ? null : v.replaceAll('-', '−');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _getChecksWord(int count) {
+    if (count % 10 == 1 && count % 100 != 11) return 'проверка';
+    if (count % 10 >= 2 &&
+        count % 10 <= 4 &&
+        (count % 100 < 10 || count % 100 >= 20)) {
+      return 'проверки';
+    }
+    return 'проверок';
   }
 
   void _openRenameSheet() {
@@ -668,9 +1002,6 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
             offset: const Offset(0, 45),
             onSelected: (String result) {
               switch (result) {
-                case 'upload':
-                  _showUploadToTeamSheet();
-                  break;
                 case 'rename':
                   _openRenameSheet();
                   break;
@@ -717,27 +1048,6 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                   ],
                 ),
               ),
-              if (_cableData?['team_id'] == null)
-                const PopupMenuItem<String>(
-                  value: 'upload',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.cloud_upload_outlined,
-                        size: 18,
-                        color: Color(0xFFAAAAAA),
-                      ),
-                      SizedBox(width: 12),
-                      Text(
-                        'Выгрузить в Hub',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Color(0xFFE8E8E8),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               const PopupMenuDivider(color: Color(0xFF2A2A2A)),
               const PopupMenuItem<String>(
                 value: 'delete',
@@ -814,9 +1124,11 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          'Добавлен недавно',
-                          style: TextStyle(
+                        Text(
+                          'Добавлен ${_shortDate(_cableData?['created_at'])} · '
+                          '${(_cableData?['history'] as List?)?.length ?? 0} '
+                          '${_getChecksWord((_cableData?['history'] as List?)?.length ?? 0)}',
+                          style: const TextStyle(
                             fontSize: 10,
                             color: Color(0xFF888888),
                           ),
@@ -869,6 +1181,10 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                               preselectedCableType: _getCableTypeFromString(
                                 _cableType,
                               ),
+                              typeLocked:
+                                  (_cableData?['history'] as List?)
+                                      ?.isNotEmpty ??
+                                  false,
                               onBack: () => Navigator.pop(context),
                             ),
                           ),
@@ -894,13 +1210,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () =>
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Поделиться PDF (в разработке)'),
-                              backgroundColor: Color(0xFFEF9F27),
-                            ),
-                          ),
+                      onPressed: _openShareSheet,
                       style: OutlinedButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         side: const BorderSide(color: Color(0xFF2A2A2A)),
@@ -910,7 +1220,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                         ),
                       ),
                       child: const Text(
-                        'Поделиться PDF',
+                        'Поделиться',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
@@ -921,6 +1231,12 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                   ),
                 ],
               ),
+            ),
+
+            // Карточка Hub (выгружен / только на телефоне)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
+              child: _buildHubCard(),
             ),
 
             // Динамика Health Score
@@ -981,16 +1297,18 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                       Expanded(
                         child: _buildMetricCard(
                           title: 'CMRR',
-                          value: '68',
+                          value: _lastCmrrDb == null
+                              ? '—'
+                              : _lastCmrrDb!.toStringAsFixed(0),
                           unit: 'дБ',
                         ),
                       ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: _buildMetricCard(
-                          title: 'АЧХ',
-                          value: '22.4',
-                          unit: 'кГц',
+                          title: 'АЧХ · 20 кГц',
+                          value: _lastFreqAt20khz ?? '—',
+                          unit: 'дБ',
                         ),
                       ),
                     ],
@@ -1023,6 +1341,15 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                     ...history.map((item) {
                       final score = item['health_score'] as int? ?? 0;
                       final sessionId = item['session_id'];
+                      final cmrr = item['cmrr'] != null
+                          ? ((item['cmrr']['value_db'] as num?)?.toDouble())
+                          : null;
+                      final freqAt20 = _freqAt20khz(item);
+
+                      final metrics = [
+                        if (cmrr != null) 'CMRR ${cmrr.toStringAsFixed(0)} дБ',
+                        if (freqAt20 != null) '$freqAt20 дБ',
+                      ].join(' · ');
 
                       return GestureDetector(
                         onTap: () {
@@ -1079,18 +1406,18 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'Проверка',
-                                      style: TextStyle(
+                                    Text(
+                                      _sessionDate(item['started_at']),
+                                      style: const TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w500,
                                         color: Color(0xFFFAFAFA),
                                       ),
                                     ),
                                     const SizedBox(height: 2),
-                                    const Text(
-                                      'Нажмите для деталей',
-                                      style: TextStyle(
+                                    Text(
+                                      metrics.isEmpty ? 'Проверка' : metrics,
+                                      style: const TextStyle(
                                         fontSize: 9,
                                         color: Color(0xFF666666),
                                       ),

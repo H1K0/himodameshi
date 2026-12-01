@@ -15,6 +15,7 @@ class DeviceSettingsScreen extends StatefulWidget {
 class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
   final BleDataManager _dataManager = BleDataManager();
   ConnectionStatus _connectionStatus = ConnectionStatus.disconnected;
+  bool _isMockMode = true;
   bool _isReconnecting = false;
 
   @override
@@ -34,6 +35,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     final dataSource = _dataManager.currentDataSource;
     if (dataSource != null) {
       setState(() {
+        _isMockMode = _dataManager.isMockMode;
         if (dataSource is BleRealDataSource) {
           _connectionStatus = dataSource.bleProvider.connectionStatus;
         } else {
@@ -74,15 +76,16 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
   }
 
   String _getConnectionStatusText() {
+    if (_isMockMode) return 'MOCK-режим · данные из локальной БД';
     switch (_connectionStatus) {
       case ConnectionStatus.connected:
-        return 'в сети 42 мин';
+        return 'подключено';
       case ConnectionStatus.disconnected:
         return 'нет соединения';
       case ConnectionStatus.connecting:
-        return 'подключение...';
+        return 'подключение…';
       case ConnectionStatus.error:
-        return 'Ошибка подключения';
+        return 'ошибка подключения';
     }
   }
 
@@ -256,79 +259,6 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
             ),
 
             // Остальной код без изменений...
-            // Батарея
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF111111),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF1F1F1F)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'БАТАРЕЯ',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: Color(0xFF666666),
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        const Text(
-                          '78',
-                          style: TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFFFAFAFA),
-                          ),
-                        ),
-                        const Text(
-                          '%',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Color(0xFF888888),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          '~6 ч работы',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1A1A1A),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: FractionallySizedBox(
-                        widthFactor: 0.78,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF97C459),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
             // О приборе
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
@@ -352,130 +282,13 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
                     ),
                     child: Column(
                       children: [
-                        _buildInfoRow('Модель', 'Himo MVP rev 1'),
+                        _buildInfoRow('ID устройства', 'A4:CF:12:2A:4F:01'),
                         const Divider(
                           height: 0.5,
                           thickness: 0.5,
                           color: Color(0xFF1A1A1A),
                         ),
-                        _buildInfoRow('Серийный', 'HM2025-00142'),
-                        const Divider(
-                          height: 0.5,
-                          thickness: 0.5,
-                          color: Color(0xFF1A1A1A),
-                        ),
-                        _buildInfoRow('Прошивка', '0.1'),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Калибровка
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'КАЛИБРОВКА',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Color(0xFF666666),
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF111111),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFF1F1F1F)),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFF639922,
-                                ).withValues(alpha: 0.12),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: const Color(
-                                    0xFF97C459,
-                                  ).withValues(alpha: 0.5),
-                                ),
-                              ),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.check,
-                                  size: 11,
-                                  color: Color(0xFF97C459),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Откалиброван',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      color: Color(0xFFFAFAFA),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '28 марта · 16 дней назад',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: Colors.grey[600],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Калибровка (в разработке)'),
-                                  backgroundColor: Color(0xFFEF9F27),
-                                ),
-                              );
-                            },
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.transparent,
-                              side: const BorderSide(color: Color(0xFF2A2A2A)),
-                              padding: const EdgeInsets.symmetric(vertical: 9),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            child: const Text(
-                              'Откалибровать заново',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFFAAAAAA),
-                              ),
-                            ),
-                          ),
-                        ),
+                        _buildInfoRow('Версия протокола', 'pv 1'),
                       ],
                     ),
                   ),

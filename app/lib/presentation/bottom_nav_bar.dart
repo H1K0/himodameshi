@@ -55,19 +55,19 @@ class BottomNavBar extends StatelessWidget {
               label: 'Главная',
             ),
             NavigationDestination(
-              icon: Icon(Icons.collections_bookmark_outlined),
-              selectedIcon: Icon(Icons.collections_bookmark),
+              icon: Icon(Icons.grid_view_outlined),
+              selectedIcon: Icon(Icons.grid_view),
               label: 'Коллекция',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.cloud_outlined),
+              selectedIcon: Icon(Icons.cloud),
+              label: 'Hub',
             ),
             NavigationDestination(
               icon: Icon(Icons.settings_outlined),
               selectedIcon: Icon(Icons.settings),
               label: 'Настройки',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.data_usage_outlined),
-              selectedIcon: Icon(Icons.data_usage),
-              label: 'BLE Data',
             ),
           ],
         ),

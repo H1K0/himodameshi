@@ -35,10 +35,11 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
   double? _cmrrDb;
   List<double>? _freqValues;
 
-  static const int _testDurationSeconds = 3;
-
   List<TestType> get _tests => widget.selectedTests;
   TestType get _currentTest => _tests[_currentTestIndex];
+
+  /// Длительность текущего теста (прототип: целостность ~3с, CMRR ~5с, АЧХ ~12с).
+  int get _currentTestDurationSeconds => _currentTest.durationSeconds;
 
   String get _cableDisplayName {
     switch (widget.cableType) {
@@ -132,10 +133,8 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
       }
 
       final elapsed = DateTime.now().difference(_testStartTime!).inMilliseconds;
-      final newProgress = (elapsed / (_testDurationSeconds * 1000)).clamp(
-        0.0,
-        1.0,
-      );
+      final newProgress = (elapsed / (_currentTestDurationSeconds * 1000))
+          .clamp(0.0, 1.0);
 
       setState(() {
         _progress = newProgress;

@@ -55,9 +55,9 @@ extension TestTypeExtension on TestType {
       case TestType.continuity:
         return 3;
       case TestType.cmrr:
-        return 3;
+        return 5;
       case TestType.freqResponse:
-        return 3;
+        return 12;
     }
   }
 }

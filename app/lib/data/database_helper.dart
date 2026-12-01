@@ -500,6 +500,7 @@ class DatabaseHelper {
       return {
         'id': 'session_${row['session_id']}',
         'cable_id': row['cable_id'],
+        'color': row['cable_color'],
         'name': row['cable_name'],
         'cable': row['cable_type'],
         'status':
@@ -616,6 +617,8 @@ class DatabaseHelper {
       'cable_type': cable['cable_type'],
       'created_at': cable['created_at'],
       'note': cable['note'] ?? '',
+      'team_id': cable['team_id'],
+      'assignee_id': cable['assignee_id'],
       'history': history,
     };
   }
@@ -744,6 +747,19 @@ class DatabaseHelper {
       whereArgs: [teamId],
     );
     return rows.map((r) => r['id'] as String).toList();
+  }
+
+  /// Кабели команды, которые уже есть в локальной БД (загружены из Hub или
+  /// выгружены с этого телефона) — метка «на телефоне» в каталоге Hub.
+  Future<Set<String>> getLocalTeamCableIds(String teamId) async {
+    final db = await database;
+    final rows = await db.query(
+      'cables',
+      columns: ['id'],
+      where: 'team_id = ?',
+      whereArgs: [teamId],
+    );
+    return rows.map((r) => r['id'] as String).toSet();
   }
 
   /// Команды, по которым есть отслеживаемые кабели — для pull per team.

@@ -165,20 +165,6 @@ class _StartupScreenState extends State<StartupScreen> {
     }
   }
 
-  Color _getStatusColor(String status) {
-    switch (status) {
-      case 'excellent':
-        return const Color(0xFF639922);
-      case 'ok':
-      case 'warning':
-        return const Color(0xFFEF9F27);
-      case 'fail':
-        return const Color(0xFFE24B4A);
-      default:
-        return const Color(0xFF888888);
-    }
-  }
-
   void _showTesting() {
     setState(() {
       _currentView = 'testing';
@@ -269,22 +255,13 @@ class _StartupScreenState extends State<StartupScreen> {
             padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF9F27),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Center(
-                    child: Text(
-                      '紐',
-                      style: TextStyle(
-                        fontSize: 28,
-                        color: Colors.black,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+                const Text(
+                  '紐',
+                  style: TextStyle(
+                    fontSize: 34,
+                    color: Color(0xFFEF9F27),
+                    fontWeight: FontWeight.w400,
+                    height: 1,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -301,14 +278,10 @@ class _StartupScreenState extends State<StartupScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _isMockMode
-                          ? 'ПРОВЕРКА КАБЕЛЯ (MOCK)'
-                          : 'ПРОВЕРКА КАБЕЛЯ',
+                      'проверка кабеля',
                       style: TextStyle(
                         fontSize: 10,
-                        color: _isMockMode
-                            ? const Color(0xFF6366F1)
-                            : Colors.grey[600],
+                        color: Colors.grey[600],
                         letterSpacing: 1.5,
                       ),
                     ),
@@ -425,17 +398,17 @@ class _StartupScreenState extends State<StartupScreen> {
                     children: [
                       _buildStatusDot(
                         const Color(0xFF97C459),
-                        '$_excellentCount ${_getStatusWord(_excellentCount, "исправен", "исправны", "исправно")}',
+                        '$_excellentCount в норме',
                       ),
                       const SizedBox(width: 16),
                       _buildStatusDot(
                         const Color(0xFFEF9F27),
-                        '$_okCount ${_getStatusWord(_okCount, "внимание", "внимание", "внимание")}',
+                        '$_okCount ${_getStatusWord(_okCount, "отклонение", "отклонения", "отклонений")}',
                       ),
                       const SizedBox(width: 16),
                       _buildStatusDot(
                         const Color(0xFFE24B4A),
-                        '$_failCount ${_getStatusWord(_failCount, "брак", "брак", "брак")}',
+                        '$_failCount критично',
                       ),
                     ],
                   ),
@@ -493,7 +466,9 @@ class _StartupScreenState extends State<StartupScreen> {
                   child: _buildQuickCard(
                     icon: Icons.devices_outlined,
                     title: 'Устройство',
-                    subtitle: _isMockMode ? 'MOCK-режим' : _getStatusText(),
+                    subtitle: _isMockMode
+                        ? 'HM-2A4F · MOCK-режим'
+                        : 'HM-2A4F · ${_getStatusText().toLowerCase()}',
                     onTap: _showDevice,
                   ),
                 ),
@@ -501,14 +476,14 @@ class _StartupScreenState extends State<StartupScreen> {
             ),
           ),
 
-          // Последние проверки (CMRR)
+          // Последние проверки
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 80),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'ПОСЛЕДНИЕ ПРОВЕРКИ (CMRR)',
+                  'ПОСЛЕДНИЕ ПРОВЕРКИ',
                   style: TextStyle(
                     fontSize: 10,
                     color: Colors.grey[600],
@@ -552,15 +527,7 @@ class _StartupScreenState extends State<StartupScreen> {
                   ..._recentCables.map(
                     (cable) => Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: _buildHistoryItem(
-                        color: _getStatusColor(cable['status'] ?? 'unknown'),
-                        title: _getCableTitle(cable),
-                        subtitle: _getSubtitleForCable(cable),
-                        cableId: cable['cable_id'],
-                        cableName: cable['name'] ?? '',
-                        cableType: cable['cable'] ?? 'unknown',
-                        healthScore: _calculateHealthScore(cable),
-                      ),
+                      child: _buildHistoryItem(cable),
                     ),
                   ),
               ],
@@ -571,42 +538,157 @@ class _StartupScreenState extends State<StartupScreen> {
     );
   }
 
-  String _getCableTitle(Map<String, dynamic> cable) {
-    final cableType = (cable['cable'] ?? 'unknown').toString();
-    final name = cable['name']?.toString() ?? '';
+  /// Строка «последней проверки» (прототип dashboard: полоска цвета метки
+  /// кабеля, имя + тег типа, подпись с метрикой и временем, Health Score справа).
+  Widget _buildHistoryItem(Map<String, dynamic> cable) {
+    final cableId = cable['cable_id'];
+    final type = (cable['cable'] ?? 'unknown').toString();
+    final cmrr = cable['cmrr_db']?.toString() ?? '';
+    final score = _calculateHealthScore(cable);
+    final scoreColor = _scoreColor(score);
 
-    // Преобразуем тип кабеля в читаемый формат
-    String cableTypeName = cableType.toUpperCase();
-    switch (cableType) {
-      case 'jack_ts':
-        cableTypeName = 'JACK TS';
-        break;
-      case 'jack_trs':
-        cableTypeName = 'JACK TRS';
-        break;
-      case 'xlr':
-        cableTypeName = 'XLR';
-        break;
-    }
+    // Полоска в строке — цветовая метка кабеля (cables.color), как в
+    // прототипе dashboard; Health Score красит только число справа.
+    final stripColor = _hexColor((cable['color'] ?? '').toString());
 
-    return '$cableTypeName · $name';
+    final subtitle = cmrr.isNotEmpty && cmrr != '--'
+        ? 'CMRR $cmrr дБ · ${_relativeTime(cable['ts'])}'
+        : 'HS $score/100 · ${_relativeTime(cable['ts'])}';
+
+    return GestureDetector(
+      onTap: () {
+        if (cableId != null) {
+          _showCablePassport(cableId);
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF111111),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFF1F1F1F)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 3,
+              height: 36,
+              decoration: BoxDecoration(
+                color: stripColor,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          cable['name']?.toString() ?? '',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFFFAFAFA),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1A1A1A),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Text(
+                          _typeLabel(type),
+                          style: const TextStyle(
+                            fontSize: 8,
+                            color: Color(0xFF666666),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: Color(0xFF888888),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '$score',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: scoreColor,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  '/100',
+                  style: TextStyle(fontSize: 8, color: Color(0xFF666666)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
-  String _getSubtitleForCable(Map<String, dynamic> cable) {
-    final cmrr = cable['cmrr_db'] ?? '--';
-    final status = cable['status'] ?? '';
-    final score = cable['health_score'] ?? 0;
-
-    if (status == 'excellent') {
-      return 'CMRR $cmrr дБ · Отлично';
-    } else if (status == 'ok' || status == 'warning') {
-      return 'CMRR $cmrr дБ · Удовлетворительно';
-    } else if (status == 'fail') {
-      return 'CMRR $cmrr дБ · Неудовлетворительно';
+  String _typeLabel(String type) {
+    switch (type) {
+      case 'jack_ts':
+        return 'TS';
+      case 'jack_trs':
+        return 'TRS';
+      case 'xlr':
+        return 'XLR';
+      default:
+        return type.toUpperCase();
     }
+  }
 
-    // Для тестов без CMRR (например, Jack TS)
-    return 'HS $score/100 · Без CMRR';
+  Color _scoreColor(int score) {
+    if (score >= 80) return const Color(0xFF97C459);
+    if (score >= 50) return const Color(0xFFEF9F27);
+    return const Color(0xFFE24B4A);
+  }
+
+  /// Цветовая метка кабеля из БД (hex без # или с #); нет метки — серый.
+  Color _hexColor(String hex) {
+    final v = int.tryParse(hex.replaceFirst('#', ''), radix: 16);
+    if (v == null) return const Color(0xFF666666);
+    return Color(0xFF000000 | v);
+  }
+
+  String _relativeTime(dynamic ts) {
+    final int? seconds = ts is int ? ts : int.tryParse(ts.toString());
+    if (seconds == null || seconds == 0) return 'нет данных';
+    final date = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+    final d = DateTime.now().difference(date);
+    if (d.inMinutes < 1) return 'только что';
+    if (d.inMinutes < 60) return '${d.inMinutes} мин назад';
+    if (d.inHours < 24) return '${d.inHours} ч назад';
+    if (d.inDays == 1) return 'вчера';
+    if (d.inDays < 7) return '${d.inDays} дн назад';
+    return '${date.day}.${date.month}.${date.year}';
   }
 
   int _calculateHealthScore(Map<String, dynamic> cable) {
@@ -645,14 +727,10 @@ class _StartupScreenState extends State<StartupScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: _isMockMode
-              ? const Color(0xFF6366F1).withValues(alpha: 0.1)
-              : const Color(0xFFEF9F27).withValues(alpha: 0.1),
+          color: const Color(0xFFEF9F27).withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: _isMockMode
-                ? const Color(0xFF6366F1).withValues(alpha: 0.4)
-                : const Color(0xFFEF9F27).withValues(alpha: 0.4),
+            color: const Color(0xFFEF9F27).withValues(alpha: 0.4),
           ),
         ),
         child: Row(
@@ -662,21 +740,17 @@ class _StartupScreenState extends State<StartupScreen> {
               width: 6,
               height: 6,
               decoration: BoxDecoration(
-                color: _isMockMode
-                    ? const Color(0xFF6366F1)
-                    : _getBleDotColor(),
+                color: _getBleDotColor(),
                 shape: BoxShape.circle,
               ),
             ),
             const SizedBox(width: 6),
-            Text(
-              _isMockMode ? 'MOCK' : 'BLE',
+            const Text(
+              'BLE',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
-                color: _isMockMode
-                    ? const Color(0xFF6366F1)
-                    : const Color(0xFFEF9F27),
+                color: Color(0xFFEF9F27),
               ),
             ),
           ],
@@ -735,70 +809,6 @@ class _StartupScreenState extends State<StartupScreen> {
               subtitle,
               style: TextStyle(fontSize: 10, color: Colors.grey[600]),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHistoryItem({
-    required Color color,
-    required String title,
-    required String subtitle,
-    required String? cableId,
-    required String cableName,
-    required String cableType,
-    required int healthScore,
-  }) {
-    return GestureDetector(
-      onTap: () {
-        // Передаем реальный ID, если он есть, иначе 0
-        if (cableId != null) {
-          _showCablePassport(cableId);
-        }
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF111111),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFF1F1F1F)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 7,
-              height: 28,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFFFAFAFA),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: Color(0xFF888888),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right, size: 18, color: Color(0xFF444444)),
           ],
         ),
       ),

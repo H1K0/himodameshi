@@ -6,10 +6,15 @@ class TestingScreen extends StatefulWidget {
   final VoidCallback onBack;
   final CableType? preselectedCableType;
 
+  /// Тип заблокирован (прототип type-locked): у кабеля уже есть тесты,
+  /// тип менять нельзя — экран открыт по «Перепроверить» из паспорта.
+  final bool typeLocked;
+
   const TestingScreen({
     super.key,
     required this.onBack,
     this.preselectedCableType,
+    this.typeLocked = false,
   });
 
   @override
@@ -59,6 +64,7 @@ class _TestingScreenState extends State<TestingScreen> {
   }
 
   void _selectCable(CableType cable) {
+    if (widget.typeLocked) return; // у кабеля уже есть тесты — тип не меняем
     setState(() {
       _selectedCable = cable;
       // Если выбран Jack TS и CMRR был выбран — убираем его
@@ -129,13 +135,29 @@ class _TestingScreenState extends State<TestingScreen> {
             // 1 · Тип кабеля
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 14, 24, 6),
-              child: Text(
-                '1 · ТИП КАБЕЛЯ',
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Colors.grey[600],
-                  letterSpacing: 1.5,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '1 · ТИП КАБЕЛЯ',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.grey[600],
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                  if (widget.typeLocked)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Тип нельзя изменить: у кабеля уже есть тесты',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Color(0xFF888888),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             Padding(
@@ -219,11 +241,11 @@ class _TestingScreenState extends State<TestingScreen> {
               ),
             ),
 
-            // 3 · Будут выполнены тесты
+            // 3 · Выберите тесты
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
               child: Text(
-                '3 · БУДУТ ВЫПОЛНЕНЫ ТЕСТЫ',
+                '3 · ВЫБЕРИТЕ ТЕСТЫ',
                 style: TextStyle(
                   fontSize: 10,
                   color: Colors.grey[600],
@@ -237,21 +259,18 @@ class _TestingScreenState extends State<TestingScreen> {
                 children: [
                   _buildTestCard(
                     test: TestType.continuity,
-                    duration: 3,
                     isSelected: _selectedTests.contains(TestType.continuity),
                     isBlocked: false,
                   ),
                   const SizedBox(height: 6),
                   _buildTestCard(
                     test: TestType.cmrr,
-                    duration: 3,
                     isSelected: _selectedTests.contains(TestType.cmrr),
                     isBlocked: _isCmrrBlocked,
                   ),
                   const SizedBox(height: 6),
                   _buildTestCard(
                     test: TestType.freqResponse,
-                    duration: 3,
                     isSelected: _selectedTests.contains(TestType.freqResponse),
                     isBlocked: false,
                   ),
@@ -365,104 +384,107 @@ class _TestingScreenState extends State<TestingScreen> {
 
   Widget _buildTestCard({
     required TestType test,
-    required int duration,
     required bool isSelected,
     required bool isBlocked,
-    String blockedHint = '',
   }) {
+    final active = isSelected && !isBlocked;
     return GestureDetector(
       onTap: () {
         if (!isBlocked) {
           _toggleTest(test, !isSelected);
         }
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: isBlocked
-              ? const Color(0xFF0D0D0D)
-              : (isSelected
-                    ? const Color(0xFF111111)
-                    : const Color(0xFF0D0D0D)),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isSelected
-                ? const Color(0xFFEF9F27).withValues(alpha: 0.55)
-                : const Color(0xFF1F1F1F),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                color: isSelected && !isBlocked
-                    ? const Color(0xFFEF9F27).withValues(alpha: 0.1)
-                    : const Color(0xFF1A1A1A),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isSelected && !isBlocked
-                      ? const Color(0xFFEF9F27).withValues(alpha: 0.4)
-                      : const Color(0xFF2A2A2A),
-                ),
-              ),
-              child: Center(
-                child: isSelected && !isBlocked
-                    ? const Icon(
-                        Icons.check,
-                        size: 12,
-                        color: Color(0xFFEF9F27),
-                      )
-                    : Text(
-                        _getTestNumber(test),
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: isBlocked
-                              ? const Color(0xFF555555)
-                              : const Color(0xFF888888),
-                        ),
-                      ),
-              ),
+      child: Opacity(
+        opacity: isBlocked ? 0.55 : 1,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFF111111) : const Color(0xFF0D0D0D),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active
+                  ? const Color(0xFFEF9F27).withValues(alpha: 0.55)
+                  : const Color(0xFF1F1F1F),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Row(
-                children: [
-                  Text(
-                    test.displayName,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: active
+                      ? const Color(0xFFEF9F27).withValues(alpha: 0.1)
+                      : const Color(0xFF1A1A1A),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: active
+                        ? const Color(0xFFEF9F27).withValues(alpha: 0.4)
+                        : const Color(0xFF2A2A2A),
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    _getTestNumber(test),
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 10,
                       fontWeight: FontWeight.w500,
-                      color: isBlocked
-                          ? const Color(0xFF888888)
-                          : (isSelected
-                                ? const Color(0xFFFAFAFA)
-                                : const Color(0xFF888888)),
+                      color: active
+                          ? const Color(0xFFEF9F27)
+                          : const Color(0xFF555555),
                     ),
                   ),
-                  if (blockedHint.isNotEmpty)
-                    Text(
-                      blockedHint,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: Color(0xFF444444),
-                      ),
-                    ),
-                ],
+                ),
               ),
-            ),
-            Text(
-              '~$durationс',
-              style: TextStyle(
-                fontSize: 10,
-                color: isBlocked
-                    ? const Color(0xFF444444)
-                    : const Color(0xFF555555),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  test.displayName,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: active
+                        ? const Color(0xFFFAFAFA)
+                        : const Color(0xFF888888),
+                  ),
+                ),
               ),
-            ),
-          ],
+              if (test == TestType.cmrr && isBlocked)
+                const Text(
+                  ' · только балансные',
+                  style: TextStyle(fontSize: 10, color: Color(0xFF444444)),
+                ),
+              Text(
+                '~${test.durationSeconds}с',
+                style: TextStyle(
+                  fontSize: 10,
+                  color: active
+                      ? const Color(0xFF555555)
+                      : const Color(0xFF444444),
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Галочка справа (прототип): выбран — зелёная.
+              Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: active
+                      ? const Color(0xFF639922).withValues(alpha: 0.15)
+                      : const Color(0xFF1A1A1A),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: active
+                        ? const Color(0xFF97C459).withValues(alpha: 0.6)
+                        : const Color(0xFF2A2A2A),
+                  ),
+                ),
+                child: active
+                    ? const Icon(Icons.check, size: 9, color: Color(0xFF97C459))
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
         ),
       ),
     );
