@@ -15,6 +15,13 @@ COPY web/ ./
 ARG VITE_TELEGRAM_BOT_ID=
 RUN npm run build
 
+FROM node:24-alpine AS api-docs
+WORKDIR /docs
+
+# Берём готовый браузерный бандл Scalar; на странице он загружается с Hub.
+RUN npm pack --ignore-scripts @scalar/api-reference@1.85.0 \
+    && tar -xzf scalar-api-reference-1.85.0.tgz --strip-components=3 package/dist/browser/standalone.js
+
 FROM golang:1.23 AS build
 WORKDIR /src
 
@@ -28,6 +35,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hub ./cmd/hub
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/hub /hub
 COPY --from=web /web/build /web
+COPY --from=api-docs /docs/standalone.js /web/docs/scalar.js
+COPY contracts/openapi.yaml /web/openapi.yaml
 ENV STATIC_DIR=/web
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 CMD ["/hub", "healthcheck"]

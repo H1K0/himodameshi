@@ -881,22 +881,32 @@ type Unauthorized = Problem
 
 // ListCableTestsParams defines parameters for ListCableTests.
 type ListCableTestsParams struct {
-	Order  *SortOrder `form:"order,omitempty" json:"order,omitempty"`
-	Limit  *Limit     `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset *Offset    `form:"offset,omitempty" json:"offset,omitempty"`
+	// Order Направление сортировки по времени теста
+	Order *SortOrder `form:"order,omitempty" json:"order,omitempty"`
+
+	// Limit Максимальное число объектов на странице
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Число объектов, которые нужно пропустить
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // ListTeamsParams defines parameters for ListTeams.
 type ListTeamsParams struct {
+	// Deleted Показывать удалённые команды, доступные владельцу для восстановления
 	Deleted *bool `form:"deleted,omitempty" json:"deleted,omitempty"`
 }
 
 // ListCablesParams defines parameters for ListCables.
 type ListCablesParams struct {
 	// Q Поиск по имени без учёта регистра
-	Q         *string    `form:"q,omitempty" json:"q,omitempty"`
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// CableType Тип разъёма
 	CableType *CableType `form:"cable_type,omitempty" json:"cable_type,omitempty"`
-	Color     *Color     `form:"color,omitempty" json:"color,omitempty"`
+
+	// Color Цветная метка кабеля
+	Color *Color `form:"color,omitempty" json:"color,omitempty"`
 
 	// Health Цвет Health Score: `green` — 80–100, `yellow` — 40–79, `red` — 0–39,
 	// `none` — нет действительных тестов.
@@ -906,11 +916,19 @@ type ListCablesParams struct {
 	Assignee *string `form:"assignee,omitempty" json:"assignee,omitempty"`
 
 	// Archived `true` — только архивные, `false` — только не в архиве
-	Archived *bool                 `form:"archived,omitempty" json:"archived,omitempty"`
-	Sort     *ListCablesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
-	Order    *SortOrder            `form:"order,omitempty" json:"order,omitempty"`
-	Limit    *Limit                `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset   *Offset               `form:"offset,omitempty" json:"offset,omitempty"`
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
+
+	// Sort Поле сортировки
+	Sort *ListCablesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Order Направление сортировки кабелей
+	Order *SortOrder `form:"order,omitempty" json:"order,omitempty"`
+
+	// Limit Максимальное число объектов на странице
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Число объектов, которые нужно пропустить
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // ListCablesParamsHealth defines parameters for ListCables.
@@ -925,10 +943,16 @@ type ListEventsParams struct {
 	Event *string `form:"event,omitempty" json:"event,omitempty"`
 
 	// ActorId Кто совершил действие
-	ActorId *Uuid   `form:"actor_id,omitempty" json:"actor_id,omitempty"`
-	CableId *Uuid   `form:"cable_id,omitempty" json:"cable_id,omitempty"`
-	Limit   *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
-	Offset  *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+	ActorId *Uuid `form:"actor_id,omitempty" json:"actor_id,omitempty"`
+
+	// CableId ID кабеля, к которому относится действие
+	CableId *Uuid `form:"cable_id,omitempty" json:"cable_id,omitempty"`
+
+	// Limit Максимальное число объектов на странице
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Число объектов, которые нужно пропустить
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.

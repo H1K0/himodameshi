@@ -1,4 +1,4 @@
-# Проверка Hub в PR в dev и master: форматирование и линтер (ADR-015, ADR-017).
+# Проверка Hub в PR в dev и master: форматирование, линтер и тесты (ADR-015, ADR-017).
 name: hub-ci
 
 # Запускаем при создании или обновлении PR в dev и master
@@ -53,3 +53,66 @@ jobs:
       - name: Линтер (golangci-lint)
         # Настройки — в hub/.golangci.yml. Сгенерированный код линтер пропускает сам.
         run: golangci-lint run
+
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: golang:1.23
+
+    defaults:
+      run:
+        working-directory: hub
+
+    services:
+      postgres:
+        image: postgres:14.20-alpine
+        env:
+          POSTGRES_DB: himo_test
+          POSTGRES_USER: himo
+          POSTGRES_PASSWORD: himo
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U himo -d himo_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+
+    env:
+      TEST_DATABASE_URL: postgres://himo:himo@postgres:5432/himo_test?sslmode=disable
+
+    steps:
+      - name: Получение кода
+        working-directory: .
+        run: |
+          git init -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c http.extraHeader="Authorization: token ${{ github.token }}" \
+            fetch -q --depth=1 origin "$GITHUB_REF"
+          git checkout -q FETCH_HEAD
+
+      - name: Тесты и порог покрытия
+        run: |
+          set -eu
+          profile=$(mktemp)
+          trap 'rm -f -- "$profile"' EXIT
+
+          go test -count=1 -covermode=atomic -coverpkg=./... -coverprofile="$profile" ./...
+
+          # Один блок может попасть в профиль из тестов нескольких пакетов.
+          awk -v minimum=60 '
+            NR > 1 {
+              statements[$1] = $2
+              if ($3 > 0) hit[$1] = 1
+            }
+            END {
+              for (block in statements) {
+                total += statements[block]
+                covered += statements[block] * hit[block]
+              }
+              if (total == 0) {
+                print "Профиль покрытия пуст"
+                exit 1
+              }
+              printf "Покрытие Hub: %.2f%% (минимум %d%%)\n", 100 * covered / total, minimum
+              exit (100 * covered < minimum * total)
+            }
+          ' "$profile"

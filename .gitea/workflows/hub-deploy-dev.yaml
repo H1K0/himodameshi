@@ -8,6 +8,7 @@ on:
     paths:
       - hub/**
       - web/**
+      - contracts/openapi.yaml
       - .dockerignore
       - deploy/**
       - .gitea/workflows/hub-deploy-dev.yaml

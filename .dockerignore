@@ -1,7 +1,10 @@
-# Контекст сборки образа Hub — корень репозитория (hub/Dockerfile); в образ нужны только hub/ и web/.
+# Контекст сборки образа Hub — корень репозитория (hub/Dockerfile).
 *
 !hub
 !web
+!contracts
+contracts/*
+!contracts/openapi.yaml
 
 # Локальные артефакты веба: зависимости и сборка ставятся внутри образа заново.
 web/node_modules

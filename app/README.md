@@ -1,17 +1,27 @@
-# app
+# Himo для Android и iOS
 
-Audio Check Project
+Мобильное приложение ведёт каталог аудиокабелей, показывает историю измерений и Health Score и синхронизируется с Hub. Для разработки приложение по умолчанию использует mock-данные прибора.
 
-## Getting Started
+## Запуск
 
-This project is a starting point for a Flutter application.
+Установите Flutter SDK 3.41.6 (версия CI) и настройте эмулятор или подключите устройство. Выполните команды из корня репозитория.
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+cd app
+flutter pub get
+flutter run
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Для проверки входа и синхронизации скопируйте [шаблон](config/dev.example.json) в `app/config/dev.json` и укажите `HIMO_API_BASE_URL` (например, `https://dev.himo.hakoniwa.ru`). Запустите приложение с этим файлом из `app/`.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter run --dart-define-from-file=config/dev.json
+```
+
+Для отладки ИИ-комментариев приложение читает из того же файла `ZAI_API_KEY`. Локальный `dev.json` исключён из Git.
+
+## Тесты
+
+Запустите `flutter test` из `app/`. Dart-клиент Hub генерируется из [контракта OpenAPI](../contracts/openapi.yaml) и подключён как локальный пакет [himo_api/](../himo_api/).
+
+Требования к приложению и архитектура описаны в [docs/spec/app/requirements.md](../docs/spec/app/requirements.md) и [docs/spec/architecture.md](../docs/spec/architecture.md).

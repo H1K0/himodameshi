@@ -10,6 +10,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func (s *Server) serveDocs(c *gin.Context) {
+	c.Header("Cache-Control", "no-cache")
+	c.File(filepath.Join(s.cfg.StaticDir, "docs", "index.html"))
+}
+
 // serveStatic отдаёт собранный веб из STATIC_DIR (ADR-015). Существующий файл отдаётся как есть,
 // любой другой путь вне /api — index.html: маршрут разбирает роутер SPA в браузере.
 func (s *Server) serveStatic(c *gin.Context) {
