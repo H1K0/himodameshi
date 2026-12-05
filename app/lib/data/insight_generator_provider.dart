@@ -9,6 +9,7 @@ import 'zai_insight_generator.dart';
 class InsightGeneratorProvider {
   static InsightGenerator _instance = ZaiInsightGenerator();
 
+  /// Текущая реализация генератора (по умолчанию ZaiInsightGenerator).
   static InsightGenerator get instance => _instance;
 
   /// Заменить текущую реализацию (для тестов или перехода на Hub).

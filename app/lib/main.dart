@@ -11,7 +11,10 @@ import 'data/sync/himo_client.dart';
 import 'data/sync/sync_engine.dart';
 import 'dart:io';
 
+/// HTTP-оверрайд для разработки: доверяет самоподписанному сертификату
+/// dev-сервера api.z.ai (только этому хосту).
 class _DevHttpOverrides extends HttpOverrides {
+  /// Создаёт HttpClient с оверрайдом проверки сертификата.
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     return super.createHttpClient(context)
@@ -21,28 +24,31 @@ class _DevHttpOverrides extends HttpOverrides {
   }
 }
 
+/// Точка входа: до runApp инициализирует БД (мок-данные при первом
+/// запуске), источник данных, Hub-клиент (PackageInfo → X-App-Version,
+/// API-клиенты himo_api — ADR-025), сеанс из secure storage и фоновую
+/// синхронизацию, если уже залогинен (sync.md §7; fire-and-forget —
+/// runApp не ждёт сети, ошибки ловятся внутри SyncEngine).
 void main() async {
   WidgetsFlutterBinding.ensureInitialized(); // ← обеспечиваем работу асинхронных операций
   HttpOverrides.global = _DevHttpOverrides();
-  // Инициализируем БД и добавляем мок-данные при первом запуске
   final dbHelper = DatabaseHelper();
   await dbHelper.importMockDataIfEmpty();
   await BleDataManager().switchTo(DataSourceType.mock);
 
-  // Himo Hub: версия приложения (X-App-Version) и сеанс из secure storage.
-  // HimoClient.init() грузит PackageInfo и строит API-клиенты (himo_api, ADR-025).
   await HimoClient().init();
   await AuthStore().load();
-  // Фоновый старт синхронизации, если уже залогинен (sync.md §7).
-  // Fire-and-forget — runApp не ждёт сети; ошибки ловятся внутри SyncEngine.
   HimoSync().run();
 
   runApp(const MyApp());
 }
 
+/// Корневой виджет: тёмная тема приложения — оранжевый акцент EF9F27
+/// на почти чёрном фоне 0xFF0A0A0A.
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  /// Собирает MaterialApp с тёмной M3-темой; домашний экран — [MainScreen].
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -62,18 +68,24 @@ class MyApp extends StatelessWidget {
   }
 }
 
+/// Каркас приложения с нижней навигацией из четырёх вкладок.
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
+  /// Создаёт состояние экрана.
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
 
+/// Состояние [MainScreen]: список экранов вкладок и выбранный индекс.
 class _MainScreenState extends State<MainScreen> {
+  /// Индекс активной вкладки нижней навигации (0 — Главная).
   int _selectedIndex = 0;
 
+  /// Экраны вкладок; создаются один раз в initState.
   late final List<Widget> _mainScreens;
 
+  /// Создаёт экраны вкладок; «Главная» получает колбэк перехода в коллекцию.
   @override
   void initState() {
     super.initState();
@@ -91,6 +103,7 @@ class _MainScreenState extends State<MainScreen> {
     ];
   }
 
+  /// Тело — экран активной вкладки, снизу — [BottomNavBar].
   @override
   Widget build(BuildContext context) {
     return Scaffold(

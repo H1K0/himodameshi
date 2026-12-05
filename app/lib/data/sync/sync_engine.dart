@@ -98,6 +98,7 @@ class HimoSync {
   final ValueNotifier<SyncOutcome?> lastOutcome = ValueNotifier(null);
 
   bool _running = false;
+  /// Идёт ли сейчас сеанс синхронизации.
   bool get isRunning => _running;
 
   /// Полный сеанс: push всех накопленных объектов, затем pull по командам.
@@ -151,6 +152,8 @@ class HimoSync {
     return out;
   }
 
+  /// Финализирует сеанс: выставляет статус, время, ошибку и публикует
+  /// списки конфликтов/итог в ValueNotifier для UI.
   void _finish(SyncStatus s, String? err, SyncOutcome out) {
     status.value = s;
     if (s == SyncStatus.idle) lastSyncAt.value = DateTime.now();
@@ -159,14 +162,17 @@ class HimoSync {
     lastOutcome.value = out;
   }
 
+  /// true, если сеанс надо прервать: нужна авторизация, приложение
+  /// устарело или ошибка уровня запроса.
   bool _stop(SyncOutcome out) =>
       out.authRequired || out.appOutdated || out.requestError != null;
 
   // ---------- PUSH ----------
 
+  /// Push-фаза: новые кабели → правки кабелей → тесты (порядок §3.1,
+  /// чтобы тест не ушёл раньше своего кабеля; сервер внутри пакета тоже
+  /// держит порядок), с проверкой _stop между фазами.
   Future<void> _pushAll(SyncOutcome out) async {
-    // §3.1: сначала все новые кабели, потом правки, потом тесты — чтобы тест
-    // не ушёл раньше своего кабеля. Сервер внутри пакета тоже держит порядок.
     await _pushNewCables(out);
     if (_stop(out)) return;
     await _pushUpdates(out);
@@ -174,6 +180,8 @@ class HimoSync {
     await _pushTests(out);
   }
 
+  /// Выгружает новые кабели (team_id задан, synced=0) батчами ≤100;
+  /// применяет per-item результаты через _applyCablePushResult.
   Future<void> _pushNewCables(SyncOutcome out) async {
     final rows = await _db.getNewCablesForPush();
     if (rows.isEmpty) return;
@@ -214,6 +222,8 @@ class HimoSync {
     }
   }
 
+  /// Выгружает dirty-правки кабелей (synced=1, dirty=1) батчами ≤100.
+  /// byId хранит локальную version правки — она нужна для тайла конфликта.
   Future<void> _pushUpdates(SyncOutcome out) async {
     final rows = await _db.getDirtyCableUpdates();
     if (rows.isEmpty) return;
@@ -221,7 +231,6 @@ class HimoSync {
     for (int i = 0; i < items.length; i += _maxItemsPerBatch) {
       if (_stop(out)) return;
       final slice = items.sublist(i, min(i + _maxItemsPerBatch, items.length));
-      // id кабеля → локальная version (база правки) для конфликт-тайла.
       final byId = {
         for (final it in slice)
           it.cableUpdateItemModel.id: it.cableUpdate.version,
@@ -258,6 +267,7 @@ class HimoSync {
     }
   }
 
+  /// Выгружает несинхронизированные тесты кабелей с team_id батчами ≤100.
   Future<void> _pushTests(SyncOutcome out) async {
     final rows = await _db.getUnsyncedTestsForPush();
     if (rows.isEmpty) return;
@@ -296,6 +306,8 @@ class HimoSync {
     }
   }
 
+  /// Собирает NewTest из строки сессии и её результатов (маппер
+  /// testSessionRowToNewTest).
   Future<NewTest> _sessionRowToNewTest(Map<String, dynamic> row) async {
     final res = await _db.getTestResults(row['id'] as String);
     return testSessionRowToNewTest(
@@ -307,6 +319,9 @@ class HimoSync {
     );
   }
 
+  /// Обрабатывает per-item результат push кабеля: accepted — пометить
+  /// синхронизированным; rejected — по коду ошибки (version_conflict,
+  /// cable_not_found, cable_archived, cable_type_locked, not_a_member).
   Future<void> _applyCablePushResult(
     PushCableResult r,
     SyncOutcome out, {
@@ -362,6 +377,8 @@ class HimoSync {
     }
   }
 
+  /// Обрабатывает per-item результат push теста: accepted — synced=1;
+  /// rejected — только в errors (тесты неизменяемы, повтор не нужен).
   Future<void> _applyTestPushResult(PushTestResult r, SyncOutcome out) async {
     if (r.status == ItemStatus.accepted) {
       await _db.markTestSynced(r.id);
@@ -387,6 +404,7 @@ class HimoSync {
 
   // ---------- PULL ----------
 
+  /// Pull-фаза: по каждой команде с отслеживаемыми кабелями (§5).
   Future<void> _pullAll(SyncOutcome out) async {
     final teamIds = await _db.getTrackedTeamIds();
     for (final teamId in teamIds) {
@@ -396,6 +414,9 @@ class HimoSync {
     }
   }
 
+  /// Pull одной команды: страницы по курсору, пока has_more. Курсор
+  /// сохраняется только после применения страницы — обрыв безопасен
+  /// (идемпотентный upsert по id, §5.4).
   Future<void> _pullTeam(String teamId, SyncOutcome out) async {
     final tracked = await _db.getTrackedCableIds(teamId);
     if (tracked.isEmpty) return;
@@ -427,8 +448,6 @@ class HimoSync {
                 await _db.untrackCable(id);
                 out.deletedCables++;
               }
-              // §5.4: применять страницу, затем сохранять курсор — порядок
-              // обеспечивает идемпотентность при обрыве (upsert по id).
               cursor = body.cursor;
               if (!body.hasMore) {
                 stop = true;
@@ -565,6 +584,7 @@ class HimoSync {
     _removeConflict(cableId);
   }
 
+  /// Ищет конфликт по id кабеля в текущем списке.
   CableConflict? _findConflict(String id) {
     for (final c in conflicts.value) {
       if (c.cableId == id) return c;
@@ -572,6 +592,8 @@ class HimoSync {
     return null;
   }
 
+  /// Убирает конфликт из ValueNotifier и lastOutcome после выбора
+  /// пользователя.
   void _removeConflict(String id) {
     conflicts.value = List.unmodifiable(
       conflicts.value.where((c) => c.cableId != id),

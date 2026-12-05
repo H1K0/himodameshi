@@ -9,8 +9,12 @@ import 'database_helper.dart';
 /// Реальный BLE-источник данных
 class BleRealDataSource implements BleDataSource {
   final BleProvider bleProvider = BleProvider();
+  /// CMD-характеристика: сюда пишем команды прибору
+  /// (находится в _discoverCharacteristics после подключения).
   BluetoothCharacteristic? _commandCharacteristic;
+  /// Подписка на уведомления DATA-характеристики прибора.
   StreamSubscription<List<int>>? _notificationSubscription;
+  /// Широковещательный поток разобранных JSON-пакетов для экранов.
   StreamController<Map<String, dynamic>>? _controller;
 
   // UUID для CMD и DATA характеристик (замените на реальные)
@@ -19,14 +23,17 @@ class BleRealDataSource implements BleDataSource {
   static const String dataCharacteristicUuid =
       "484D0003-4A5B-6C7D-8E9F-A0B1C2D3E4F5";
 
+  /// Сразу подписывается на статус BleProvider, чтобы после подключения
+  /// найти характеристики прибора.
   BleRealDataSource() {
     _setupDataSubscription();
   }
 
+  /// Создаёт поток пакетов и слушает статус подключения:
+  /// при connected запускает поиск характеристик.
   void _setupDataSubscription() async {
     _controller = StreamController<Map<String, dynamic>>.broadcast();
 
-    // Слушаем статус подключения
     bleProvider.statusStream.listen((status) async {
       if (status == ConnectionStatus.connected) {
         await _discoverCharacteristics();
@@ -77,6 +84,7 @@ class BleRealDataSource implements BleDataSource {
     }
   }
 
+  /// Поток входящих DATA-пакетов (JSON уже разобран в Map).
   @override
   Stream<Map<String, dynamic>> get dataStream {
     _controller ??= StreamController<Map<String, dynamic>>.broadcast();
@@ -132,18 +140,20 @@ class BleRealDataSource implements BleDataSource {
     return await sendCommand(command);
   }
 
+  /// Подключён ли прибор (по статусу BleProvider).
   @override
   bool get isConnected => bleProvider.isConnected;
 
+  /// Отписывается от уведомлений и отключает BLE. Поток _controller
+  /// не закрываем — он нужен для повторного подключения.
   @override
   Future<void> disconnect() async {
-    // Исправление 1: не закрываем _controller, чтобы переподключение работало
     await _notificationSubscription?.cancel();
     _notificationSubscription = null;
     await bleProvider.disconnect();
-    // _controller остаётся открытым для будущих подключений
   }
 
+  /// Полная очистка: подписка, поток и BleProvider.
   @override
   void dispose() {
     _notificationSubscription?.cancel();
@@ -153,12 +163,16 @@ class BleRealDataSource implements BleDataSource {
     bleProvider.dispose();
   }
 
+  /// Все кабели из локальной БД (в реальном режиме кабели хранятся
+  /// в SQLite, а не в приборе).
   @override
   Future<List<Map<String, dynamic>>> getAllCables() async {
     final db = DatabaseHelper();
     return await db.getAllCablesWithHealthScore();
   }
 
+  /// Статистика коллекции: total / excellent / ok / fail
+  /// по последним Health Score кабелей.
   @override
   Future<Map<String, dynamic>> getCollectionStatistics() async {
     final db = DatabaseHelper();
@@ -170,6 +184,7 @@ class BleRealDataSource implements BleDataSource {
     return {'total': total, 'excellent': excellent, 'ok': ok, 'fail': fail};
   }
 
+  /// Последние N тестовых сессий из БД (блок «Последние проверки»).
   @override
   Future<List<Map<String, dynamic>>> getRecentTests({int limit = 6}) async {
     final db = DatabaseHelper();

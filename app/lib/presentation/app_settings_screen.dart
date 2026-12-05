@@ -27,12 +27,17 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   final HimoSync _sync = HimoSync();
   final BleDataManager _dataManager = BleDataManager();
 
+  /// Залогинен ли в Himo Hub.
   bool _loggedIn = false;
+  /// Сколько объектов ждёт выгрузки (новые кабели + тесты).
   int _pendingUpload = 0;
+  /// Статус BLE для строки «Устройство».
   ConnectionStatus _bleStatus = ConnectionStatus.disconnected;
 
   static const String _websiteUrl = 'https://dev.himo.hakoniwa.ru';
 
+  /// Грузит сеанс, считает ожидающие выгрузки и подписывается на события
+  /// менеджера и синхронизации.
   @override
   void initState() {
     super.initState();
@@ -45,16 +50,20 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     _loadPendingUpload();
   }
 
+  /// Снимает подписку на lastSyncAt.
   @override
   void dispose() {
     _sync.lastSyncAt.removeListener(_onDataChanged);
     super.dispose();
   }
 
+  /// Перестройка экрана при событиях источника/синхронизации.
   void _onDataChanged() {
     if (mounted) setState(() {});
   }
 
+  /// Обновляет _bleStatus: реальный источник — из BleProvider,
+  /// mock — «подключено».
   void _updateBleStatus() {
     final dataSource = _dataManager.currentDataSource;
     if (dataSource is BleRealDataSource) {
@@ -64,6 +73,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     }
   }
 
+  /// Считает новые кабели + несинхронизированные тесты для строки
+  /// «Ждут выгрузки».
   Future<void> _loadPendingUpload() async {
     final db = DatabaseHelper();
     final cables = await db.getNewCablesForPush();
@@ -73,6 +84,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     }
   }
 
+  /// Относительное время последней синхронизации («только что»,
+  /// «N мин назад», «N ч назад», дата).
   String _lastSyncText() {
     final t = _sync.lastSyncAt.value;
     if (t == null) return 'ещё не было';
@@ -83,6 +96,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     return '${t.day}.${t.month.toString().padLeft(2, '0')}';
   }
 
+  /// Версия из PackageInfo в виде «1.0.0 (1)».
   String get _appVersion {
     final v = _client.appVersion; // PackageInfo: "1.0.0+1"
     if (v.contains('+')) {
@@ -92,6 +106,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     return v;
   }
 
+  /// Открывает сайт Himo Hub во внешнем браузере.
   Future<void> _launchSite() async {
     final Uri uri = Uri.parse(_websiteUrl);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
@@ -99,6 +114,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     }
   }
 
+  /// Выход: серверный logout (best-effort) + локальная очистка сеанса;
+  /// данные кабелей на телефоне остаются.
   Future<void> _logout() async {
     await _auth.logout();
     if (!mounted) return;
@@ -106,6 +123,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     _snack('Вы вышли. Данные на телефоне остались');
   }
 
+  /// Открывает экран устройства.
   void _openDevice() {
     Navigator.push(
       context,
@@ -116,6 +134,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
   }
 
+  /// Плавающий SnackBar в стиле приложения.
   void _snack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -127,6 +146,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
   }
 
+  /// Разметка: заголовок + секции учётной записи, устройства и «о приложении».
   @override
   Widget build(BuildContext context) {
     _updateBleStatus();
@@ -164,6 +184,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   // ---------- учётная запись Himo Hub ----------
 
+  /// Секция учётной записи: карточка гостя или участника.
   Widget _buildAccountSection() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 14, 24, 6),
@@ -335,6 +356,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   // ---------- устройство ----------
 
+  /// Секция устройства: строка прибора со статусом подключения.
   Widget _buildDeviceSection() {
     _updateBleStatus();
     final connected = _bleStatus == ConnectionStatus.connected;
@@ -376,6 +398,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   // ---------- о приложении ----------
 
+  /// Секция «О приложении»: версия и ссылка на сайт.
   Widget _buildAboutSection() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
@@ -416,12 +439,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   // ---------- элементы ----------
 
+  /// Тонкий разделитель между строками карточек.
   Widget _sep() => Container(
     height: 0.5,
     margin: const EdgeInsets.symmetric(horizontal: 14),
     color: const Color(0xFF1A1A1A),
   );
 
+  /// Строка «метка — значение».
   Widget _infoRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -445,6 +470,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
   }
 
+  /// Кликабельная строка: подпись, trailing-текст (справа или снизу при
+  /// trailingSmall), опциональный chevron.
   Widget _linkRow({
     required String label,
     required String trailing,
@@ -505,6 +532,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
   }
 
+  /// До двух первых символов ника в верхнем регистре — для аватара.
   String _initials(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return '?';

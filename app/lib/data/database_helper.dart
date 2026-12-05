@@ -7,19 +7,29 @@ import 'package:flutter/services.dart';
 import 'package:uuidv7/uuidv7.dart';
 import '../domain/health_score_calculator.dart';
 
+/// Синглтон над sqflite-базой himo_database.db (схема v2).
+///
+/// Таблицы: cables, test_sessions, continuity_results, cmrr_results,
+/// freq_response_results, team_cursors. Методы делятся на CRUD для UI,
+/// отчёты для коллекции и синхронизационные методы SyncEngine
+/// (контракт — docs/spec/hub/sync.md).
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
+  /// Возвращает единственный экземпляр хелпера.
   factory DatabaseHelper() => _instance;
   DatabaseHelper._internal();
 
   static Database? _database;
 
+  /// Лениво открывает базу и кэширует экземпляр Database.
   Future<Database> get database async {
     if (_database != null) return _database!;
     _database = await _initDatabase();
     return _database!;
   }
 
+  /// Открывает himo_database.db в каталоге приложения; версия 2,
+  /// создание схемы — _onCreate, миграции — _onUpgrade.
   Future<Database> _initDatabase() async {
     final directory = await getApplicationDocumentsDirectory();
     final path = join(directory.path, 'himo_database.db');
@@ -32,6 +42,8 @@ class DatabaseHelper {
     );
   }
 
+  /// Создание схемы с нуля (v2): кабели, тест-сессии, результаты трёх
+  /// тестов и курсоры синхронизации команд.
   Future<void> _onCreate(Database db, int version) async {
     await db.execute('''
       CREATE TABLE cables (
@@ -169,11 +181,13 @@ class DatabaseHelper {
 
   // ---------- C A B L E S ----------
 
+  /// Все кабели, отсортированные по имени.
   Future<List<Map<String, dynamic>>> getCables() async {
     final db = await database;
     return await db.query('cables', orderBy: 'name ASC');
   }
 
+  /// Кабель по id или null.
   Future<Map<String, dynamic>?> getCableById(String id) async {
     final db = await database;
     final List<Map<String, dynamic>> result = await db.query(
@@ -184,14 +198,15 @@ class DatabaseHelper {
     return result.isNotEmpty ? result.first : null;
   }
 
+  /// Вставляет кабель с новым UUIDv7. Запись локальная: synced=0, dirty=0,
+  /// version=0 — сервер назначит версию при выгрузке (sync.md §3.4);
+  /// team_id — null, пока пользователь не выберет команду для выгрузки.
+  /// Возвращает сгенерированный id.
   Future<String> insertCable(Map<String, dynamic> cable) async {
     final db = await database;
     final String newId = generateUuidV7String();
     final Map<String, dynamic> data = Map.from(cable);
     data['id'] = newId;
-    // Новый локальный кабель: не выгружен (synced=0), без правок (dirty=0),
-    // версия 0 — сервер назначит version при приёме (sync.md §3.4).
-    // team_id не трогаем: null, пока пользователь не выберет команду для выгрузки.
     data['synced'] = 0;
     data['dirty'] = 0;
     data['version'] = 0;
@@ -199,12 +214,14 @@ class DatabaseHelper {
     return newId; // Возвращаем сгенерированный ID
   }
 
+  /// Правит атрибуты кабеля. Если кабель уже выгружен (synced=1) —
+  /// dirty=1: правка уйдёт следующим push как cable_update (sync.md §3.1);
+  /// невыгруженный остаётся в секции новых (synced=0), dirty не нужен.
+  /// version не трогаем: это последняя известная серверная версия,
+  /// база правки (CableUpdateItem.version).
   Future<int> updateCable(String id, Map<String, dynamic> cable) async {
     final db = await database;
     final Map<String, dynamic> data = Map.from(cable);
-    // Правка атрибутов. Если кабель уже выгружен (synced=1) — помечаем dirty=1:
-    // правка уйдёт в push как cable_update (sync.md §3.1). Невыгруженный кабель
-    // остаётся в секции новых (synced=0), dirty не нужен.
     final existing = await db.query(
       'cables',
       where: 'id = ?',
@@ -214,29 +231,27 @@ class DatabaseHelper {
     if (existing.isNotEmpty && (existing.first['synced'] as int?) == 1) {
       data['dirty'] = 1;
     }
-    // version не трогаем: это последняя известная серверная версия, её шлём как
-    // базу правки (CableUpdateItem.version).
     return await db.update('cables', data, where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Локальное удаление = перестать отслеживать: сервер не оповещается,
+  /// его копия остаётся (sync.md §5.5). CASCADE чистит сессии и результаты.
   Future<int> deleteCable(String id) async {
     final db = await database;
-    // Локальное удаление отслеживаемого кабеля = перестать отслеживать:
-    // сервер не оповещается, его копия остаётся (sync.md §5.5). CASCADE удаляет
-    // сессии и результаты локально.
     return await db.delete('cables', where: 'id = ?', whereArgs: [id]);
   }
 
   // ---------- T E S T   S E S S I O N S ----------
 
+  /// Вставляет новую тестовую сессию (UUIDv7, synced=0). Поля NewTest
+  /// добираются дефолтами, если вызывающая сторона не задала явно;
+  /// health_incomplete пересчитывается recomputeHealthIncomplete()
+  /// после вставки результатов. Возвращает id сессии.
   Future<String> insertTestSession(Map<String, dynamic> session) async {
     final db = await database;
     final String newId = generateUuidV7String();
     final Map<String, dynamic> data = Map.from(session);
     data['id'] = newId;
-    // Новый тест: не выгружен (synced=0). Поля NewTest добираем дефолтами,
-    // если вызывающая сторона не задала явно. health_incomplete пересчитывается
-    // recomputeHealthIncomplete() после вставки результатов.
     data['synced'] = 0;
     data.putIfAbsent('pv', () => 1);
     data.putIfAbsent('rules_version', () => '0.1');
@@ -247,16 +262,19 @@ class DatabaseHelper {
 
   // ---------- R E S U L T S ----------
 
+  /// Сохраняет результат целостности (проводники — JSON-строкой).
   Future<int> insertContinuityResult(Map<String, dynamic> result) async {
     final db = await database;
     return await db.insert('continuity_results', result);
   }
 
+  /// Сохраняет результат CMRR (значение в дБ + статус).
   Future<int> insertCmrrResult(Map<String, dynamic> result) async {
     final db = await database;
     return await db.insert('cmrr_results', result);
   }
 
+  /// Сохраняет результат АЧХ (30 точек — JSON-строкой).
   Future<int> insertFreqResponseResult(Map<String, dynamic> result) async {
     final db = await database;
     return await db.insert('freq_response_results', result);
@@ -276,6 +294,9 @@ class DatabaseHelper {
   }
 
   // ---------- Вспомогательные методы ----------
+  /// При первом запуске (пустая таблица cables) заполняет БД из
+  /// mock/ble_mock_packets.json: кабели + по одной сессии с результатами
+  /// и рассчитанным Health Score.
   Future<void> importMockDataIfEmpty() async {
     final db = await database;
     final count = Sqflite.firstIntValue(
@@ -415,6 +436,7 @@ class DatabaseHelper {
     }
   }
 
+  /// Закрывает соединение с базой.
   Future<void> close() async {
     final db = await database;
     db.close();

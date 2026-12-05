@@ -8,7 +8,9 @@ enum DataSourceType { mock, real }
 
 /// Менеджер для переключения между mock и real источниками
 class BleDataManager {
+  /// Единственный экземпляр менеджера (singleton).
   static final BleDataManager _instance = BleDataManager._internal();
+  /// Возвращает единственный экземпляр менеджера.
   factory BleDataManager() => _instance;
   BleDataManager._internal();
 
@@ -20,14 +22,17 @@ class BleDataManager {
 
   // Поток для уведомления UI о смене источника
   final _typeController = StreamController<DataSourceType>.broadcast();
+  /// Поток смены типа источника (mock/real) — экраны перестраиваются.
   Stream<DataSourceType> get typeStream => _typeController.stream;
 
   // Поток для уведомления о статусе подключения BLE
   final _connectionStatusController =
       StreamController<ConnectionStatus>.broadcast();
+  /// Поток статуса BLE-подключения (connecting/connected/error).
   Stream<ConnectionStatus> get connectionStatusStream =>
       _connectionStatusController.stream;
 
+  /// Текущий тип источника данных.
   DataSourceType get currentType => _currentType;
 
   /// Переключение между источниками данных
@@ -104,6 +109,8 @@ class BleDataManager {
   /// Проверка, активен ли mock-источник
   bool get isMockMode => _currentType == DataSourceType.mock;
 
+  /// Освобождает текущий источник и закрывает оба стрима менеджера.
+  /// Внимание: менеджер — singleton, после dispose стримы не восстановятся.
   void dispose() {
     _currentDataSource?.dispose();
     if (!_typeController.isClosed) {

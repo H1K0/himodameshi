@@ -6,9 +6,14 @@ import '/data/test_models.dart';
 import '/data/mock_test_data_generator.dart'; // ← новый импорт
 import 'testing_results_screen.dart';
 
+/// Экран прогона тестов: кольцо прогресса текущего теста, список этапов
+/// и общий таймер.
 class TestingProgressScreen extends StatefulWidget {
+  /// Тип тестируемого кабеля.
   final CableType cableType;
+  /// Выбранные тесты в порядке выполнения.
   final List<TestType> selectedTests;
+  /// Оценка общего времени (для UI).
   final int totalDuration;
 
   const TestingProgressScreen({
@@ -22,12 +27,20 @@ class TestingProgressScreen extends StatefulWidget {
   State<TestingProgressScreen> createState() => _TestingProgressScreenState();
 }
 
+/// Прогоняет тесты по очереди: таймер двигает прогресс, по завершении
+/// теста генерируется mock-результат и запускается следующий.
 class _TestingProgressScreenState extends State<TestingProgressScreen> {
+  /// Индекс текущего теста.
   int _currentTestIndex = 0;
+  /// Прогресс текущего теста 0..1.
   double _progress = 0.0;
+  /// Таймер прогресса текущего теста (тик 50 мс).
   Timer? _timer;
+  /// Суммарное время прогона, сек.
   double _totalElapsedSeconds = 0.0;
+  /// Таймер общего времени (тик 100 мс).
   Timer? _totalTimer;
+  /// Момент старта текущего теста (прогресс — по реальному времени).
   DateTime? _testStartTime;
 
   // Накопленные результаты (mock-генерация)
@@ -35,12 +48,15 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
   double? _cmrrDb;
   List<double>? _freqValues;
 
+  /// Выбранные тесты.
   List<TestType> get _tests => widget.selectedTests;
+  /// Текущий тест по индексу.
   TestType get _currentTest => _tests[_currentTestIndex];
 
   /// Длительность текущего теста (прототип: целостность ~3с, CMRR ~5с, АЧХ ~12с).
   int get _currentTestDurationSeconds => _currentTest.durationSeconds;
 
+  /// Подпись типа кабеля с числом контактов («XLR · 3-pin»).
   String get _cableDisplayName {
     switch (widget.cableType) {
       case CableType.jackTs:
@@ -52,6 +68,7 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
     }
   }
 
+  /// Запускает первый тест и общий таймер.
   @override
   void initState() {
     super.initState();
@@ -59,6 +76,7 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
     _startTotalTimer();
   }
 
+  /// Останавливает оба таймера.
   @override
   void dispose() {
     _timer?.cancel();
@@ -66,6 +84,7 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
     super.dispose();
   }
 
+  /// Тикает каждые 100 мс, накапливая общее время прогона.
   void _startTotalTimer() {
     _totalTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
       if (!mounted) {
@@ -95,8 +114,9 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
     }
   }
 
+  /// Завершение теста: генерирует результат; если тесты кончились —
+  /// переход к экрану результатов, иначе — следующий тест.
   void _onTestComplete() {
-    // Генерируем результат завершённого теста
     _generateResultForCurrentTest();
 
     if (_currentTestIndex + 1 < _tests.length) {
@@ -122,6 +142,8 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
     }
   }
 
+  /// Запускает тест: таймер 50 мс двигает прогресс по реальному времени;
+  /// достигнув 100%, завершает тест.
   void _startCurrentTest() {
     _testStartTime = DateTime.now();
     _progress = 0.0;
@@ -147,11 +169,13 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
     });
   }
 
+  /// Отмена прогона и возврат назад.
   void _cancelTesting() {
     _timer?.cancel();
     Navigator.pop(context);
   }
 
+  /// Русское имя теста.
   String _getTestDisplayName(TestType test) {
     switch (test) {
       case TestType.continuity:
@@ -163,6 +187,8 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
     }
   }
 
+  /// Разметка: шапка с типом кабеля, кольцо прогресса, список этапов,
+  /// кнопка «Отменить».
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -412,13 +438,14 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
   }
 }
 
-// Кастомный painter для кругового индикатора
+/// Круговой индикатор: фоновое кольцо и оранжевая дуга прогресса.
 class _ProgressRingPainter extends CustomPainter {
   final double progress;
   final Color color;
 
   _ProgressRingPainter({required this.progress, required this.color});
 
+  /// Рисует кольцо прогресса, начиная с 12 часов.
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -448,6 +475,7 @@ class _ProgressRingPainter extends CustomPainter {
     );
   }
 
+  /// Перерисовка при смене прогресса или цвета.
   @override
   bool shouldRepaint(covariant _ProgressRingPainter oldDelegate) {
     return oldDelegate.progress != progress || oldDelegate.color != color;

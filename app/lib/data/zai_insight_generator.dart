@@ -11,14 +11,19 @@ import 'package:app/domain/insight_exceptions.dart';
 /// Ответ кэшируется в памяти по ключу из входных данных — повторное
 /// открытие экрана с теми же числами не дёргает API.
 class ZaiInsightGenerator implements InsightGenerator {
+  /// Ключ задаётся на сборке: --dart-define-from-file=config/dev.json.
   static const String _apiKey = String.fromEnvironment('ZAI_API_KEY');
+  /// OpenAI-совместимый endpoint чат-комплишенов Z.ai.
   static const String _endpoint =
       'https://api.z.ai/api/paas/v4/chat/completions';
+  /// Модель генерации комментария (быстрая и дешёвая).
   static const String _model = 'glm-4.7-flash';
 
   /// In-memory кэш ответов. Живёт до перезапуска приложения.
   static final Map<String, String> _cache = {};
 
+  /// Системный промпт: роль (эксперт по аудиокабелям), правила и формат
+  /// ответа (1–3 предложения, без markdown и списков).
   static const String _systemPrompt =
       """Ты — технический эксперт по аудиокабелям. Ты пишешь короткий понятный
 комментарий для музыканта или звукорежиссёра — человека, который понимает
@@ -145,6 +150,8 @@ class ZaiInsightGenerator implements InsightGenerator {
   // Приватные методы
   // --------------------------------------------------------------------------
 
+  /// Ключ кэша из всех входных чисел: одинаковые результаты теста
+  /// не дёргают API повторно.
   String _buildCacheKey(InsightInput input) {
     return '${input.cableType}|${input.healthScore}|'
         '${input.continuity?.min}|${input.continuity?.max}|'
@@ -152,6 +159,8 @@ class ZaiInsightGenerator implements InsightGenerator {
         '${input.freq?.peak}|${input.freq?.sigma}|${input.freq?.noSignal}';
   }
 
+  /// Собирает user-сообщение: тип кабеля, результаты тестов со шкалами
+  /// норм и Health Score; незапущенные тесты — «не тестировано».
   String _buildUserPrompt(InsightInput input) {
     final buffer = StringBuffer();
     buffer.writeln('Результаты измерений:');
@@ -205,6 +214,7 @@ class ZaiInsightGenerator implements InsightGenerator {
     return buffer.toString();
   }
 
+  /// Русская подпись типа кабеля с указанием балансности.
   String _cableTypeLabel(CableType type) {
     switch (type) {
       case CableType.xlr:

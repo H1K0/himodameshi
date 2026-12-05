@@ -7,15 +7,26 @@ import '/data/insight_generator_provider.dart';
 import '/data/insight_input.dart';
 import '/domain/insight_exceptions.dart';
 
+/// Детальный экран АЧХ: три метрики, график и комментарий LLM («Что это
+/// значит»).
 class DetailsScreen extends StatefulWidget {
+  /// Тип кабеля.
   final CableType cableType;
+  /// Итоговый Health Score (может быть null).
   final int? healthScore;
+  /// Минимальное сопротивление проводников, Ом.
   final double? continuityMin;
+  /// Максимальное сопротивление проводников, Ом.
   final double? continuityMax;
+  /// CMRR, дБ.
   final double? cmrrDb;
+  /// Пик |отклонения| АЧХ в аудиодиапазоне, дБ.
   final double? freqPeak;
+  /// σ отклонений АЧХ в аудиодиапазоне, дБ.
   final double? freqSigma;
+  /// 30 точек АЧХ для графика.
   final List<double>? freqValues;
+  /// Был ли сентинел «нет сигнала» (−99 дБ).
   final bool freqHasNoSignal;
 
   const DetailsScreen({
@@ -35,17 +46,24 @@ class DetailsScreen extends StatefulWidget {
   State<DetailsScreen> createState() => _DetailsScreenState();
 }
 
+/// Состояние экрана: загрузка и показ комментария LLM.
 class _DetailsScreenState extends State<DetailsScreen> {
+  /// Текст комментария LLM.
   String? _insight;
+  /// Идёт запрос к генератору.
   bool _isLoading = true;
+  /// Ошибка генерации (классифицируется для UI).
   InsightException? _error;
 
+  /// Запускает генерацию комментария.
   @override
   void initState() {
     super.initState();
     _loadInsight();
   }
 
+  /// Собирает InsightInput из параметров экрана и запрашивает комментарий
+  /// у текущего генератора; ошибки превращает в заглушку с повтором.
   Future<void> _loadInsight() async {
     setState(() {
       _isLoading = true;
@@ -94,6 +112,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
     }
   }
 
+  /// Разметка: карточки метрик, график АЧХ, блок «Что это значит».
   @override
   Widget build(BuildContext context) {
     final metrics = FreqMetrics.fromValues(widget.freqValues);
@@ -202,6 +221,8 @@ class _DetailsScreenState extends State<DetailsScreen> {
     );
   }
 
+  /// Карточка метрики: подпись, значение и единица; значение можно
+  /// покрасить (например, провал на 20 кГц).
   Widget _buildMetricCard({
     required String title,
     required String value,
@@ -246,6 +267,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
     );
   }
 
+  /// Содержимое блока комментария: спиннер / ошибка / текст.
   Widget _buildInsightContent() {
     // Загрузка
     if (_isLoading) {
@@ -287,6 +309,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
     );
   }
 
+  /// Ошибка с иконкой; все, кроме auth, кликабельны — тап повторяет запрос.
   Widget _buildErrorContent(InsightException error) {
     final isAuth = error is InsightAuthException;
     final text = _errorText(error);
@@ -314,7 +337,6 @@ class _DetailsScreenState extends State<DetailsScreen> {
       ],
     );
 
-    // Для auth — не кликабельно
     if (isAuth) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -322,7 +344,6 @@ class _DetailsScreenState extends State<DetailsScreen> {
       );
     }
 
-    // Остальные — кликабельны
     return InkWell(
       onTap: _isLoading ? null : _loadInsight,
       borderRadius: BorderRadius.circular(6),
@@ -333,6 +354,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
     );
   }
 
+  /// Человекочитаемое сообщение по типу ошибки.
   String _errorText(InsightException error) {
     if (error is InsightNetworkException) {
       return 'Нет соединения. Нажмите, чтобы повторить';
@@ -350,12 +372,16 @@ class _DetailsScreenState extends State<DetailsScreen> {
   }
 }
 
-// Кастомный painter для графика АЧХ
+/// Painter графика АЧХ: логарифмическая шкала частот, сетка ±3 дБ,
+/// кривая отклонений и точка на 20 кГц.
 class _FrGraphPainter extends CustomPainter {
+  /// 30 точек отклонений, дБ (null — ровная линия).
   final List<double>? values;
 
   _FrGraphPainter({this.values});
 
+  /// Рисует сетку, подписи осей, кривую АЧХ и точку 20 кГц (подпись со
+  /// значением при провале ниже −3 дБ).
   @override
   void paint(Canvas canvas, Size size) {
     final width = size.width;
@@ -533,6 +559,7 @@ class _FrGraphPainter extends CustomPainter {
     _drawText(canvas, labelText, x20k, labelY);
   }
 
+  /// Рисует текст по центру (или по правому краю) указанной координаты.
   void _drawText(
     Canvas canvas,
     String text,
@@ -559,6 +586,7 @@ class _FrGraphPainter extends CustomPainter {
     canvas.drawParagraph(paragraph, Offset(dx, y - 4.5));
   }
 
+  /// Перерисовка при смене данных.
   @override
   bool shouldRepaint(covariant _FrGraphPainter oldDelegate) {
     return oldDelegate.values != values; // Перерисовываем при изменении данных

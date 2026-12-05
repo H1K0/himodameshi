@@ -54,10 +54,15 @@ class AuthStore {
   String? _teamId;
   bool _loaded = false;
 
+  /// Токен сеанса; null — не залогинен.
   String? get token => _token;
+  /// id пользователя (UUID Hub).
   String? get userId => _userId;
+  /// Ник пользователя.
   String? get nickname => _nickname;
+  /// Момент истечения токена (UTC).
   DateTime? get expiresAt => _expiresAt;
+  /// id выбранной команды (scope выгрузки); null — не выбрана.
   String? get teamId => _teamId;
 
   /// true, если есть токен и он не просрочен с запасом. Сервер продлевает TTL
@@ -127,15 +132,18 @@ class AuthStore {
     };
   }
 
-  /// Завершить сеанс: серверный logout (best-effort) + локальная очистка.
+  /// Завершить сеанс: серверный logout (best-effort: результат
+  /// игнорируем — локальный сеанс чистим даже при ошибке сети)
+  /// + очистка хранилища.
   Future<void> logout() async {
     if (HimoClient().configured) {
-      // Результат игнорируем: даже при ошибке сети локальный сеанс чистим.
       await HimoClient().authApi.logout();
     }
     await clear();
   }
 
+  /// Сохраняет Session из ответа сервера в хранилище и прокидывает токен
+  /// в HimoClient. null — успех, иначе текст ошибки для UI.
   Future<String?> _saveSession(Session s) async {
     final token = s.token;
     if (token == null) return 'Сервер не вернул токен сеанса';

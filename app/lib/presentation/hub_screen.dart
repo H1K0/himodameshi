@@ -22,24 +22,39 @@ class HubScreen extends StatefulWidget {
 }
 
 class _HubScreenState extends State<HubScreen> {
+  /// Хранилище сеанса (singleton).
   final AuthStore _auth = AuthStore();
+  /// API-клиент Hub (singleton).
   final HimoClient _client = HimoClient();
+  /// Движок синхронизации (singleton).
   final HimoSync _sync = HimoSync();
+  /// Контроллер поиска по каталогу.
   final TextEditingController _searchController = TextEditingController();
 
   bool _loggedIn = false;
+  /// Мои команды с сервера.
   List<Team> _teams = [];
+  /// Выбранная команда (сохраняется в AuthStore).
   Team? _selectedTeam;
+  /// Каталог кабелей выбранной команды с сервера.
   List<Cable> _catalog = const [];
+  /// id кабелей команды, которые уже есть в локальной БД
+  /// (метка «на телефоне»).
   Set<String> _localTeamCableIds = {};
+  /// Идёт загрузка команд.
   bool _loadingTeams = false;
+  /// Идёт загрузка каталога.
   bool _loadingCatalog = false;
+  /// Идёт сеанс синхронизации.
   bool _syncing = false;
 
   /// Фильтр каталога: all | xlr | jack_ts | jack_trs | mine | archive.
   String _filter = 'all';
+  /// Текст поиска по каталогу.
   String _searchQuery = '';
 
+  /// Грузит сеанс; если залогинен — команды; подписывается на события
+  /// движка синхронизации.
   @override
   void initState() {
     super.initState();
@@ -55,6 +70,7 @@ class _HubScreenState extends State<HubScreen> {
     _syncing = _sync.isRunning;
   }
 
+  /// Снимает подписки синхронизации и освобождает контроллер.
   @override
   void dispose() {
     _sync.status.removeListener(_onSyncChanged);
@@ -65,12 +81,15 @@ class _HubScreenState extends State<HubScreen> {
     super.dispose();
   }
 
+  /// Обновляет индикатор идущей синхронизации.
   void _onSyncChanged() {
     if (mounted) setState(() => _syncing = _sync.isRunning);
   }
 
   // ---------- данные ----------
 
+  /// Мои команды; выбор сохранённой (последней) или первой; затем загрузка
+  /// каталога.
   Future<void> _loadTeams() async {
     setState(() => _loadingTeams = true);
     try {
@@ -81,7 +100,6 @@ class _HubScreenState extends State<HubScreen> {
         setState(() => _loadingTeams = false);
         return;
       }
-      // Команда по умолчанию: сохранённая (последняя выбранная) или первая.
       final saved = _auth.teamId;
       _selectedTeam = teams.any((t) => t.id == saved)
           ? teams.firstWhere((t) => t.id == saved)
@@ -93,14 +111,15 @@ class _HubScreenState extends State<HubScreen> {
     }
   }
 
+  /// Каталог кабелей команды + метки «на телефоне»: кабель этой команды
+  /// уже есть в локальной БД (загружен из Hub или выгружен с этого
+  /// телефона).
   Future<void> _loadCatalog() async {
     final team = _selectedTeam;
     if (team == null) return;
     setState(() => _loadingCatalog = true);
     try {
       final cables = await _client.listTeamCables(team.id);
-      // «На телефоне» = кабель этой команды уже есть в локальной БД
-      // (загружен из Hub или выгружен с этого телефона).
       final localIds = await DatabaseHelper().getLocalTeamCableIds(team.id);
       if (!mounted) return;
       setState(() {
@@ -152,6 +171,7 @@ class _HubScreenState extends State<HubScreen> {
     await _loadCatalog();
   }
 
+  /// Шит входа; после успеха — загрузка команд.
   void _openLogin() {
     showHimoLoginSheet(
       context,
@@ -215,6 +235,8 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Шит конфликтов (sync.md §4): по каждому конфликту — diff атрибутов
+  /// версии Hub и выбор «оставить мою» / «взять из Hub».
   void _showConflictsSheet() {
     final conflicts = _sync.conflicts.value;
     showModalBottomSheet(
@@ -370,6 +392,7 @@ class _HubScreenState extends State<HubScreen> {
 
   // ---------- каталог: фильтрация ----------
 
+  /// Каталог после поиска и фильтра (all / тип / mine / archive).
   List<Cable> get _visibleCatalog {
     final q = _searchQuery.trim().toLowerCase();
     return _catalog.where((c) {
@@ -385,6 +408,8 @@ class _HubScreenState extends State<HubScreen> {
 
   // ---------- первая загрузка кабеля (sync.md §6) ----------
 
+  /// Шит первой загрузки кабеля (sync.md §6): описание, чекбокс
+  /// «назначить меня ответственным», кнопка загрузки.
   void _openDownloadSheet(Cable cable) {
     final archived = cable.archivedAt != null;
     bool assignMe = false;
@@ -502,6 +527,8 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Pull кабеля из каталога; при успехе опционально отмечает меня
+  /// ответственным (обычная локальная правка — уйдёт следующим push).
   Future<void> _downloadCable(Cable cable, {required bool assignMe}) async {
     final teamId = _selectedTeam!.id;
     final out = await _sync.loadCableFromCatalog(teamId, cable.id);
@@ -518,8 +545,6 @@ class _HubScreenState extends State<HubScreen> {
     }
     if (out.cablesPulled > 0) {
       if (assignMe && _auth.userId != null) {
-        // Отметка себя ответственным — обычная локальная правка:
-        // уйдёт на сервер следующим push как cable_update.
         await DatabaseHelper().updateCable(cable.id, {
           'assignee_id': _auth.userId,
         });
@@ -533,6 +558,7 @@ class _HubScreenState extends State<HubScreen> {
     await _loadCatalog();
   }
 
+  /// Плавающий SnackBar в стиле приложения.
   void _snack(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -546,6 +572,7 @@ class _HubScreenState extends State<HubScreen> {
 
   // ---------- сборка ----------
 
+  /// Шапка + тело гостя или участника.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -562,6 +589,7 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Заголовок Hub с подписью аккаунта и кнопкой синхронизации.
   Widget _buildHeader() {
     final lastSync = _sync.lastSyncAt.value;
     final subtitle = !_loggedIn
@@ -602,6 +630,7 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Кнопка синхронизации (спиннер во время сеанса).
   Widget _buildSyncButton() {
     return GestureDetector(
       onTap: _syncing ? null : _doSync,
@@ -628,6 +657,7 @@ class _HubScreenState extends State<HubScreen> {
 
   // ---------- гость ----------
 
+  /// Тело для гостя: карточка-приглашение и кнопка входа.
   Widget _buildGuestBody() {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 6, 24, 80),
@@ -692,6 +722,8 @@ class _HubScreenState extends State<HubScreen> {
 
   // ---------- участник ----------
 
+  /// Тело участника: баннеры «нет связи» и конфликтов, команды, поиск,
+  /// фильтры, каталог, подвал.
   Widget _buildMemberBody() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -839,6 +871,7 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Строка команды с ролью; выбор сохраняется и грузит каталог.
   Widget _buildTeamRow(Team team) {
     final selected = _selectedTeam?.id == team.id;
     return GestureDetector(
@@ -881,11 +914,13 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Роль: «личное» / «владелец» / «участник».
   String _roleLabel(Team team) {
     if (team.isPersonal) return 'личное';
     return team.role == TeamRole.owner ? 'владелец' : 'участник';
   }
 
+  /// Чип фильтра каталога.
   Widget _buildFilterChip(String key, String label) {
     final selected = _filter == key;
     return Padding(
@@ -920,6 +955,7 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Каталог: выбор команды / загрузка / пусто / список строк.
   Widget _buildCatalog() {
     if (_selectedTeam == null) {
       return ListView(
@@ -975,6 +1011,8 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Строка кабеля каталога: цветовая метка, имя, тип, число тестов,
+  /// ответственный, Health Score и кнопка «Загрузить».
   Widget _buildCatalogRow(Cable c) {
     final archived = c.archivedAt != null;
     final onPhone = _localTeamCableIds.contains(c.id);
@@ -1098,6 +1136,7 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Маленькая плашка-тег (тип кабеля, «архив»).
   Widget _typeTag(String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
@@ -1112,6 +1151,7 @@ class _HubScreenState extends State<HubScreen> {
     );
   }
 
+  /// Метка типа кабеля из строки API.
   String _typeLabel(String apiType) {
     switch (apiType) {
       case 'xlr':
@@ -1125,6 +1165,7 @@ class _HubScreenState extends State<HubScreen> {
     }
   }
 
+  /// Цвет Health Score (пороги 80/40).
   Color _scoreColor(int? score) {
     if (score == null) return const Color(0xFF666666);
     if (score >= 80) return const Color(0xFF97C459);
@@ -1139,6 +1180,7 @@ class _HubScreenState extends State<HubScreen> {
     return Color(0xFF000000 | v);
   }
 
+  /// Склонение «тест / теста / тестов».
   String _testsWord(int count) {
     if (count % 10 == 1 && count % 100 != 11) return 'тест';
     if (count % 10 >= 2 && count % 10 <= 4 && count % 100 ~/ 10 != 1) {
@@ -1147,6 +1189,7 @@ class _HubScreenState extends State<HubScreen> {
     return 'тестов';
   }
 
+  /// Относительное время последней синхронизации.
   String _lastSyncText(DateTime? t) {
     if (t == null) return 'ещё не было';
     final d = DateTime.now().difference(t);
@@ -1156,6 +1199,7 @@ class _HubScreenState extends State<HubScreen> {
     return '${t.day}.${t.month.toString().padLeft(2, '0')}';
   }
 
+  /// Относительное время последнего теста кабеля.
   String _relativeDate(DateTime? t) {
     if (t == null) return 'тестов нет';
     final d = DateTime.now().difference(t);

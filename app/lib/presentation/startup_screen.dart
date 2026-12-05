@@ -7,7 +7,10 @@ import '/data/ble_provider.dart';
 import '/data/ble_real_data_source.dart';
 import 'ble_menu.dart';
 
+/// Главный экран: статистика коллекции, запуск теста, быстрые карточки,
+/// последние проверки и меню BLE.
 class StartupScreen extends StatefulWidget {
+  /// Переход на вкладку «Коллекция» (через MainScreen).
   final VoidCallback? onNavigateToCollection;
 
   const StartupScreen({super.key, this.onNavigateToCollection});
@@ -16,23 +19,37 @@ class StartupScreen extends StatefulWidget {
   State<StartupScreen> createState() => _StartupScreenState();
 }
 
+/// Состояние главного экрана + внутренняя навигация (main / testing /
+/// device / cable_passport) без смены вкладки.
 class _StartupScreenState extends State<StartupScreen> {
+  /// Текущий внутренний вид экрана.
   String _currentView = 'main';
+  /// id кабеля, открытого в паспорте.
   String? _selectedCableId;
+  /// Последние проверки для списка.
   List<Map<String, dynamic>> _recentCables = [];
+  /// Идёт загрузка данных.
   bool _isLoading = true;
+  /// Показано ли всплывающее меню BLE.
   bool _isBleMenuVisible = false;
 
+  /// Менеджер источников (singleton).
   final BleDataManager _dataManager = BleDataManager();
+  /// Статус BLE для бейджа в шапке.
   ConnectionStatus _bleStatus = ConnectionStatus.disconnected;
 
+  /// Счётчики коллекции: всего и по категориям Health Score.
   int _totalCables = 0;
   int _excellentCount = 0;
   int _okCount = 0;
   int _failCount = 0;
+  /// Подпись времени последней проверки.
   String? _lastTestTime;
+  /// Работает ли источник в mock-режиме.
   bool _isMockMode = true;
 
+  /// Подписывается на смену источника, грузит данные и стартует фоновое
+  /// автоподключение BLE.
   @override
   void initState() {
     super.initState();
@@ -49,13 +66,14 @@ class _StartupScreenState extends State<StartupScreen> {
     _autoConnect();
   }
 
+  /// Загружает статистику коллекции и последние 6 проверок
+  /// (через менеджер, т.е. из БД).
   Future<void> _loadData() async {
     setState(() {
       _isLoading = true;
     });
 
     try {
-      // Теперь менеджер сам поймет, что надо брать данные из БД
       final stats = await _dataManager.getCollectionStatistics();
       final recentTests = await _dataManager.getRecentTests(limit: 6);
 
@@ -86,7 +104,8 @@ class _StartupScreenState extends State<StartupScreen> {
     }
   }
 
-  // Вспомогательный метод для получения времени последнего теста
+  /// Подпись последнего теста: «N мин назад», «N ч назад», «N дн назад»
+  /// или дата.
   String _getLastTestTimeFromList(List<Map<String, dynamic>> tests) {
     if (tests.isEmpty) return 'нет данных';
 
@@ -113,22 +132,23 @@ class _StartupScreenState extends State<StartupScreen> {
     }
   }
 
+  /// Обновляет статус BLE и режим источника для UI: данные всегда идут
+  /// через BleRealDataSource (моки лежат в БД), поэтому статус берём
+  /// у его BleProvider, а mock-режим — по типу менеджера.
   void _updateConnectionStatus() {
     final dataSource = _dataManager.currentDataSource;
     if (dataSource != null) {
       setState(() {
-        // Так как мы всегда используем BleRealDataSource для чтения из БД,
-        // проверяем его статус подключения к BLE
         if (dataSource is BleRealDataSource) {
           _bleStatus = dataSource.bleProvider.connectionStatus;
         }
 
-        // Режим определяем по менеджеру
         _isMockMode = _dataManager.isMockMode;
       });
     }
   }
 
+  /// Фоновое автоподключение к прибору при открытии экрана.
   void _autoConnect() async {
     final dataSource = _dataManager.currentDataSource;
     if (dataSource is BleRealDataSource) {
@@ -139,6 +159,7 @@ class _StartupScreenState extends State<StartupScreen> {
     }
   }
 
+  /// Текст статуса BLE.
   String _getStatusText() {
     switch (_bleStatus) {
       case ConnectionStatus.connected:
@@ -152,6 +173,7 @@ class _StartupScreenState extends State<StartupScreen> {
     }
   }
 
+  /// Цвет точки статуса BLE.
   Color _getBleDotColor() {
     switch (_bleStatus) {
       case ConnectionStatus.connected:
@@ -165,18 +187,21 @@ class _StartupScreenState extends State<StartupScreen> {
     }
   }
 
+  /// Открывает экран нового теста.
   void _showTesting() {
     setState(() {
       _currentView = 'testing';
     });
   }
 
+  /// Открывает экран устройства.
   void _showDevice() {
     setState(() {
       _currentView = 'device';
     });
   }
 
+  /// Открывает паспорт выбранного кабеля.
   void _showCablePassport(String cableId) {
     // <-- принимает int
     setState(() {
@@ -185,6 +210,7 @@ class _StartupScreenState extends State<StartupScreen> {
     });
   }
 
+  /// Возврат на главный вид (после onBack дочерних экранов).
   void _showMain() {
     setState(() {
       _currentView = 'main';
@@ -192,18 +218,21 @@ class _StartupScreenState extends State<StartupScreen> {
     });
   }
 
+  /// Показ/скрытие меню BLE.
   void _toggleBleMenu() {
     setState(() {
       _isBleMenuVisible = !_isBleMenuVisible;
     });
   }
 
+  /// Закрытие меню BLE.
   void _closeBleMenu() {
     setState(() {
       _isBleMenuVisible = false;
     });
   }
 
+  /// Маршрутизация внутренних экранов + оверлей меню BLE.
   @override
   Widget build(BuildContext context) {
     if (_currentView == 'testing') {
@@ -241,6 +270,8 @@ class _StartupScreenState extends State<StartupScreen> {
     );
   }
 
+  /// Главный вид: шапка, карточка статистики, кнопка теста, быстрые
+  /// карточки, последние проверки.
   Widget _buildMainContent() {
     return SingleChildScrollView(
       padding: EdgeInsets.only(
@@ -652,6 +683,7 @@ class _StartupScreenState extends State<StartupScreen> {
     );
   }
 
+  /// Короткая метка типа кабеля (TS / TRS / XLR).
   String _typeLabel(String type) {
     switch (type) {
       case 'jack_ts':
@@ -665,6 +697,7 @@ class _StartupScreenState extends State<StartupScreen> {
     }
   }
 
+  /// Цвет Health Score: ≥80 — зелёный, ≥50 — оранжевый, ниже — красный.
   Color _scoreColor(int score) {
     if (score >= 80) return const Color(0xFF97C459);
     if (score >= 50) return const Color(0xFFEF9F27);
@@ -678,6 +711,7 @@ class _StartupScreenState extends State<StartupScreen> {
     return Color(0xFF000000 | v);
   }
 
+  /// Относительное время проверки («только что», «вчера», дата).
   String _relativeTime(dynamic ts) {
     final int? seconds = ts is int ? ts : int.tryParse(ts.toString());
     if (seconds == null || seconds == 0) return 'нет данных';
@@ -691,6 +725,9 @@ class _StartupScreenState extends State<StartupScreen> {
     return '${date.day}.${date.month}.${date.year}';
   }
 
+  /// Быстрая UI-оценка балла для строки «последние проверки» по статусу
+  /// и CMRR. Это НЕ расчёт ADR-011: точный балл считается
+  /// HealthScoreCalculator и хранится в БД.
   int _calculateHealthScore(Map<String, dynamic> cable) {
     final status = cable['status'] ?? '';
     final cmrrDb = double.tryParse(cable['cmrr_db']?.toString() ?? '0') ?? 0;
@@ -709,18 +746,21 @@ class _StartupScreenState extends State<StartupScreen> {
     }
   }
 
+  /// Склонение «кабель / кабеля / кабелей».
   String _getCableWord(int count) {
     if (count == 1) return 'кабель';
     if (count >= 2 && count <= 4) return 'кабеля';
     return 'кабелей';
   }
 
+  /// Русское склонение слова по количеству (1/2/5).
   String _getStatusWord(int count, String one, String two, String five) {
     if (count == 1) return one;
     if (count >= 2 && count <= 4) return two;
     return five;
   }
 
+  /// Кнопка-бейдж BLE в шапке с точкой статуса.
   Widget _buildBleButton() {
     return GestureDetector(
       onTap: _toggleBleMenu,
@@ -759,6 +799,7 @@ class _StartupScreenState extends State<StartupScreen> {
     );
   }
 
+  /// Точка с подписью в легенде статистики.
   Widget _buildStatusDot(Color color, String label) {
     return Row(
       children: [
@@ -776,6 +817,7 @@ class _StartupScreenState extends State<StartupScreen> {
     );
   }
 
+  /// Быстрая карточка (Коллекция / Устройство).
   Widget _buildQuickCard({
     required IconData icon,
     required String title,

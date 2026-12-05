@@ -1,6 +1,9 @@
+/// Тип кабеля. Определяет набор применимых тестов (CMRR — только для
+/// балансных) и веса Health Score.
 enum CableType { jackTs, jackTrs, xlr }
 
 extension CableTypeExtension on CableType {
+  /// Человекочитаемое имя типа: «Jack TS» / «Jack TRS» / «XLR».
   String get displayName {
     switch (this) {
       case CableType.jackTs:
@@ -12,6 +15,7 @@ extension CableTypeExtension on CableType {
     }
   }
 
+  /// Ключ иконки для выбора painter-разъёма на экране тестирования.
   String get iconPath {
     // Пока возвращаем строку, позже заменим на иконки
     switch (this) {
@@ -24,6 +28,7 @@ extension CableTypeExtension on CableType {
     }
   }
 
+  /// true для балансных (XLR, Jack TRS): только у них есть CMRR.
   bool get supportsCmrr {
     switch (this) {
       case CableType.jackTs:
@@ -36,9 +41,12 @@ extension CableTypeExtension on CableType {
   }
 }
 
+/// Вид теста: целостность проводников, CMRR (помехозащищённость),
+/// АЧХ (частотная характеристика).
 enum TestType { continuity, cmrr, freqResponse }
 
 extension TestTypeExtension on TestType {
+  /// Русское название теста для UI.
   String get displayName {
     switch (this) {
       case TestType.continuity:
@@ -50,6 +58,7 @@ extension TestTypeExtension on TestType {
     }
   }
 
+  /// Эталонная длительность теста, сек — для прогресса и оценки «~N сек».
   int get durationSeconds {
     switch (this) {
       case TestType.continuity:

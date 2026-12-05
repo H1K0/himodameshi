@@ -195,6 +195,8 @@ class TestRows {
 
 // ---------- низкоуровневые конверсии ----------
 
+/// Строка БД → enum himo_api. Неизвестное значение в валидных данных
+/// невозможно — возвращаем xlr.
 CableType _cableType(String s) => switch (s) {
   'jack_ts' => CableType.jackTs,
   'jack_trs' => CableType.jackTrs,

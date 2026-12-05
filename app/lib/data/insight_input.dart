@@ -5,10 +5,14 @@ import 'test_models.dart';
 /// соответствующее поле равно null.
 class InsightInput {
   final CableType cableType;
+  /// Итоговый Health Score 0–100; null — не рассчитан.
   final int? healthScore;
 
+  /// Данные теста целостности; null — тест не запускался.
   final ContinuityInsight? continuity;
+  /// Данные теста CMRR; null — тест не запускался.
   final CmrrInsight? cmrr;
+  /// Данные теста АЧХ; null — тест не запускался.
   final FreqInsight? freq;
 
   const InsightInput({
@@ -22,7 +26,9 @@ class InsightInput {
 
 /// Данные теста целостности.
 class ContinuityInsight {
+  /// Минимальное сопротивление проводников, Ом.
   final double min;
+  /// Максимальное сопротивление проводников, Ом.
   final double max;
 
   const ContinuityInsight({required this.min, required this.max});
@@ -30,6 +36,7 @@ class ContinuityInsight {
 
 /// Данные теста CMRR.
 class CmrrInsight {
+  /// Измеренный CMRR, дБ.
   final double valueDb;
 
   const CmrrInsight({required this.valueDb});
@@ -37,8 +44,11 @@ class CmrrInsight {
 
 /// Данные теста АЧХ.
 class FreqInsight {
+  /// Пик |отклонения| в аудиодиапазоне, дБ.
   final double? peak;
+  /// Среднеквадратичное отклонение (σ) в аудиодиапазоне, дБ.
   final double? sigma;
+  /// true — сигнал пропадал (в данных сентинел −99 дБ).
   final bool noSignal;
 
   const FreqInsight({this.peak, this.sigma, this.noSignal = false});

@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+/// Простая модель кабеля для карточек UI (тип, статус, CMRR).
 class CableModel {
   final String id;
   final String name;
@@ -15,6 +16,7 @@ class CableModel {
     required this.cmrrDb,
   });
 
+  /// Цвет по статусу: excellent — зелёный, ok — оранжевый, fail — красный.
   Color get statusColor {
     switch (status) {
       case 'excellent':
@@ -28,6 +30,8 @@ class CableModel {
     }
   }
 
+  /// Заголовок карточки: «Имя · ТИП».
   String get displayName => '$name · ${cableType.toUpperCase()}';
+  /// Подпись карточки: «cmrr N дБ».
   String get displaySubtitle => 'cmrr $cmrrDb дБ';
 }

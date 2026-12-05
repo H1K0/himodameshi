@@ -23,7 +23,9 @@ Future<void> showHimoLoginSheet(
   );
 }
 
+/// Содержимое шита входа: поля «Ник»/«Пароль», кнопки входа и регистрации.
 class _LoginSheet extends StatefulWidget {
+  /// Вызывается после успешного входа/регистрации (обновить экран).
   final VoidCallback? onSuccess;
 
   const _LoginSheet({this.onSuccess});
@@ -32,14 +34,21 @@ class _LoginSheet extends StatefulWidget {
   State<_LoginSheet> createState() => _LoginSheetState();
 }
 
+/// Состояние шита: контроллеры полей, индикатор запроса и текст ошибки.
 class _LoginSheetState extends State<_LoginSheet> {
+  /// Контроллер поля ника.
   final TextEditingController _nickController = TextEditingController();
+  /// Контроллер поля пароля.
   final TextEditingController _passwordController = TextEditingController();
+  /// Хранилище сеанса (singleton).
   final AuthStore _auth = AuthStore();
 
+  /// true во время запроса — кнопки заблокированы.
   bool _busy = false;
+  /// Текст последней ошибки входа/регистрации.
   String? _error;
 
+  /// Освобождает контроллеры полей.
   @override
   void dispose() {
     _nickController.dispose();
@@ -47,6 +56,8 @@ class _LoginSheetState extends State<_LoginSheet> {
     super.dispose();
   }
 
+  /// Валидирует поля и вызывает login/register в AuthStore; при ошибке
+  /// показывает её в шите, при успехе закрывает шит и зовёт onSuccess.
   Future<void> _submit({required bool register}) async {
     final nick = _nickController.text.trim();
     final password = _passwordController.text;
@@ -73,6 +84,7 @@ class _LoginSheetState extends State<_LoginSheet> {
     widget.onSuccess?.call();
   }
 
+  /// Разметка шита: ручка, заголовок, поля, ошибка, кнопки, приписка.
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -183,6 +195,7 @@ class _LoginSheetState extends State<_LoginSheet> {
     );
   }
 
+  /// Тёмное поле ввода с подписью; obscure — для пароля.
   Widget _field(
     TextEditingController controller,
     String label, {

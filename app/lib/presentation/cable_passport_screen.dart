@@ -12,8 +12,12 @@ import 'login_sheet.dart';
 import 'testing_screen.dart';
 import 'testing_results_screen.dart';
 
+/// Паспорт кабеля: шапка с Health Score, динамика, показатели, история
+/// проверок и карточка Hub.
 class CablePassportScreen extends StatefulWidget {
+  /// id кабеля в локальной БД.
   final String cableId;
+  /// Возврат на предыдущий экран.
   final VoidCallback onBack;
 
   const CablePassportScreen({
@@ -27,15 +31,22 @@ class CablePassportScreen extends StatefulWidget {
 }
 
 class _CablePassportScreenState extends State<CablePassportScreen> {
+  /// Кабель с историей сессий из БД (getCableWithHistory).
   Map<String, dynamic>? _cableData;
+  /// Идёт загрузка паспорта.
   bool _isLoading = true;
+  /// Текст ошибки загрузки.
   String _error = '';
   String? _teamName; // имя команды, если кабель выгружен в Hub
 
+  /// Имя кабеля (или «Загрузка...»).
   String get _cableName => _cableData?['name'] ?? 'Загрузка...';
+  /// Тип кабеля строкой («xlr» и т.п.).
   String get _cableType => _cableData?['cable_type'] ?? 'unknown';
+  /// Заметка кабеля.
   String get _cableNote => _cableData?['note'] ?? '';
 
+  /// Health Score последней (новейшей) сессии.
   int get _healthScore {
     final history = _cableData?['history'] as List?;
     if (history != null && history.isNotEmpty) {
@@ -44,12 +55,14 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     return 0;
   }
 
+  /// Загружает паспорт при открытии.
   @override
   void initState() {
     super.initState();
     _loadCableData();
   }
 
+  /// Кабель с историей из БД, затем имя команды для Hub-карточки.
   Future<void> _loadCableData() async {
     setState(() {
       _isLoading = true;
@@ -92,17 +105,21 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     if (mounted) setState(() => _teamName = team?.name ?? 'Команда в Hub');
   }
 
+  /// Переименование (updateCable: для выгруженного кабеля станет dirty
+  /// и уйдёт push-ом).
   Future<void> _saveName(String newName) async {
     if (newName.isEmpty || newName == _cableName) return;
     await DatabaseHelper().updateCable(widget.cableId, {'name': newName});
     _loadCableData();
   }
 
+  /// Сохранение заметки и перезагрузка паспорта.
   Future<void> _saveNote(String newNote) async {
     await DatabaseHelper().updateCable(widget.cableId, {'note': newNote});
     _loadCableData();
   }
 
+  /// Удаление кабеля из локальной БД и возврат назад.
   Future<void> _deleteCable() async {
     await DatabaseHelper().deleteCable(widget.cableId);
     if (!mounted) return;
@@ -110,9 +127,10 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
   }
 
   /// Выгрузить кабель в Himo Hub (прототип cable-hub): выбрать команду
-  /// (GET /api/v1/teams) и назначить team_id — кабель и его тесты уйдут
-  /// на сервер при следующем push (sync.md §3.1). Без входа — сначала шит
-  /// входа, после успеха шит выгрузки открывается снова.
+  /// (GET /api/v1/teams, TeamsApi из himo_api) и назначить team_id —
+  /// кабель и его тесты уйдут на сервер при следующем push (sync.md §3.1).
+  /// Без входа — сначала шит входа, после успеха шит выгрузки открывается
+  /// снова.
   Future<void> _showUploadToTeamSheet() async {
     final auth = AuthStore();
     await auth.load();
@@ -128,7 +146,6 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     }
     final client = HimoClient();
     if (!client.configured) return;
-    // GET /api/v1/teams через сгенерированный TeamsApi (himo_api).
     final teams = await client.listTeams();
     if (!mounted) return;
     showModalBottomSheet(
@@ -181,6 +198,8 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     );
   }
 
+  /// Плитка команды в шите выгрузки: выбор → uploadCableToTeam и snack
+  /// с итогом сеанса.
   Widget _teamTile(Team team, BuildContext sheetCtx) {
     final name = team.name;
     final isPersonal = team.isPersonal;
@@ -256,6 +275,8 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
 
   // ---------- Hub-карточка (прототип cable-hub) ----------
 
+  /// Карточка статуса Hub: выгружен (имя команды, ответственный) или
+  /// «только на телефоне» + кнопка «Выгрузить».
   Widget _buildHubCard() {
     final inHub = _cableData?['team_id'] != null;
     final assignee = _cableData?['assignee_id'];
@@ -324,6 +345,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
 
   // ---------- «Поделиться» (прототип share-sheet) ----------
 
+  /// Шит «Поделиться»: карточка-картинка и PDF-паспорт (пока заглушки).
   void _openShareSheet() {
     showModalBottomSheet(
       context: context,
@@ -440,6 +462,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     );
   }
 
+  /// Snack-заглушка для нереализованных пунктов шита.
   void _shareStub(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -543,6 +566,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     }
   }
 
+  /// Склонение «проверка / проверки / проверок».
   String _getChecksWord(int count) {
     if (count % 10 == 1 && count % 100 != 11) return 'проверка';
     if (count % 10 >= 2 &&
@@ -553,6 +577,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     return 'проверок';
   }
 
+  /// Шит переименования кабеля.
   void _openRenameSheet() {
     showModalBottomSheet(
       context: context,
@@ -640,6 +665,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     );
   }
 
+  /// Шит редактирования заметки.
   void _openNoteSheet() {
     showModalBottomSheet(
       context: context,
@@ -728,6 +754,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     );
   }
 
+  /// Диалог подтверждения удаления кабеля.
   void _showDeleteDialog() {
     showDialog(
       context: context,
@@ -833,6 +860,8 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     );
   }
 
+  /// Карточка пинов разъёма: имена контактов и демо-статусы по типу
+  /// кабеля (ок/тревога/ошибка).
   Widget _buildPinsCard() {
     List<Map<String, dynamic>> pins = [];
     final typeStr = _cableType.toLowerCase();
@@ -917,6 +946,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     );
   }
 
+  /// Строка БД → CableType (неизвестное — xlr).
   CableType _getCableTypeFromString(String type) {
     switch (type.toLowerCase()) {
       case 'xlr':
@@ -930,6 +960,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     }
   }
 
+  /// История Health Score от старых к новым — для графика динамики.
   List<int> get _healthScoreHistory {
     final history = _cableData?['history'] as List?;
     if (history == null || history.isEmpty) return [];
@@ -944,6 +975,8 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     return scores;
   }
 
+  /// Разметка: спиннер / ошибка / паспорт (шапка, кнопки, Hub-карточка,
+  /// динамика, показатели, история).
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -1444,6 +1477,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     );
   }
 
+  /// Карточка показателя: подпись, значение, единица.
   Widget _buildMetricCard({
     required String title,
     required String value,
@@ -1487,6 +1521,7 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
     );
   }
 
+  /// Цвет балла (пороги 80/50).
   Color _getScoreColor(int score) {
     if (score >= 80) return const Color(0xFF97C459);
     if (score >= 50) return const Color(0xFFEF9F27);
@@ -1494,12 +1529,14 @@ class _CablePassportScreenState extends State<CablePassportScreen> {
   }
 }
 
-// График динамики Health Score
+/// График динамики Health Score: сетка 100/80/60, линия и точки;
+/// последняя точка — зелёная.
 class _HealthScoreGraphPainter extends CustomPainter {
   final List<int> history;
 
   _HealthScoreGraphPainter({required this.history});
 
+  /// Рисует сетку с подписями, линию истории и точки.
   @override
   void paint(Canvas canvas, Size size) {
     final width = size.width;
@@ -1590,6 +1627,7 @@ class _HealthScoreGraphPainter extends CustomPainter {
     }
   }
 
+  /// Перерисовка при смене истории.
   @override
   bool shouldRepaint(covariant _HealthScoreGraphPainter oldDelegate) =>
       oldDelegate.history != history;

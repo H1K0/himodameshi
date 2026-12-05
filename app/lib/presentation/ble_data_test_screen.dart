@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../data/ble_data_manager.dart';
 import '../data/ble_real_data_source.dart';
 
+/// Отладочный экран: переключение mock/real источника, отправка команд
+/// и просмотр сырых пакетов BLE.
 class BleDataTestScreen extends StatefulWidget {
   const BleDataTestScreen({super.key});
 
@@ -10,19 +12,25 @@ class BleDataTestScreen extends StatefulWidget {
 }
 
 class _BleDataTestScreenState extends State<BleDataTestScreen> {
+  /// Менеджер источников (singleton).
   final BleDataManager _manager = BleDataManager();
 
+  /// Последние пакеты: новые сверху, максимум 50.
   final List<Map<String, dynamic>> _receivedPackets = [];
+  /// Текущий тип источника — для подсветки кнопок.
   DataSourceType _currentType = DataSourceType.mock;
+  /// Идёт переключение источника.
   bool _isSwitching = false;
+  /// Флаг «жив ли state» — слушатели стримов не отменяются,
+  /// поэтому вместо mounted используется он.
   bool _isMounted = false;
 
+  /// Синхронизирует текущий тип и подписывается на его смену.
   @override
   void initState() {
     super.initState();
     _isMounted = true;
 
-    // Синхронизируем текущий тип из менеджера при загрузке экрана
     _currentType = _manager.currentType;
 
     _manager.typeStream.listen((type) {
@@ -34,6 +42,8 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
     });
   }
 
+  /// Снимает флаг и вызывает dispose менеджера — вместе с его стримами
+  /// (менеджер singleton: экран предназначен для отладки).
   @override
   void dispose() {
     _isMounted = false;
@@ -41,6 +51,7 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
     super.dispose();
   }
 
+  /// Переключается на mock-источник и переподписывается на пакеты.
   void _switchToMock() async {
     if (_isSwitching || !_isMounted) return;
     setState(() {
@@ -56,6 +67,7 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
     }
   }
 
+  /// Переключается на реальный BLE и переподписывается на пакеты.
   void _switchToReal() async {
     if (_isSwitching || !_isMounted) return;
     setState(() {
@@ -71,6 +83,7 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
     }
   }
 
+  /// Слушает dataStream текущего источника, наполняя список (лимит 50).
   void _subscribeToData() {
     if (!_isMounted) return;
     setState(() {
@@ -98,6 +111,8 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
     );
   }
 
+  /// Шлёт start_test (full, xlr): реальному источнику — через startTest,
+  /// остальным — через sendCommand.
   Future<void> _sendStartTest() async {
     if (_manager.currentDataSource is BleRealDataSource) {
       final realSource = _manager.currentDataSource as BleRealDataSource;
@@ -112,6 +127,7 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
     }
   }
 
+  /// Шлёт команду cancel.
   Future<void> _sendCancel() async {
     await _manager.currentDataSource?.sendCommand({
       'type': 'cmd',
@@ -119,6 +135,7 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
     });
   }
 
+  /// Разметка: переключатель MOCK/REAL, кнопки команд, список пакетов.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -304,6 +321,8 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
     );
   }
 
+  /// Цвет типа пакета: статусы — оранжевый, результаты — зелёный,
+  /// ошибки — красный.
   Color _getTypeColor(String? type) {
     switch (type) {
       case 'status':

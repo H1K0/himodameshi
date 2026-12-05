@@ -3,7 +3,10 @@ import '/data/ble_data_manager.dart';
 import '/data/ble_provider.dart';
 import '/data/ble_real_data_source.dart';
 
+/// Экран «Устройство»: карточка прибора с индикатором подключения,
+/// информация о приборе и кнопки переподключения/«забыть».
 class DeviceSettingsScreen extends StatefulWidget {
+  /// Возврат на предыдущий экран.
   final VoidCallback onBack;
 
   const DeviceSettingsScreen({super.key, required this.onBack});
@@ -12,18 +15,23 @@ class DeviceSettingsScreen extends StatefulWidget {
   State<DeviceSettingsScreen> createState() => _DeviceSettingsScreenState();
 }
 
+/// Состояние экрана: статус BLE и режим источника.
 class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
+  /// Менеджер источников (singleton).
   final BleDataManager _dataManager = BleDataManager();
+  /// Последний известный статус BLE.
   ConnectionStatus _connectionStatus = ConnectionStatus.disconnected;
+  /// Работает ли источник в mock-режиме.
   bool _isMockMode = true;
+  /// Идёт переподключение.
   bool _isReconnecting = false;
 
+  /// Обновляет статус и подписывается на смену источника данных.
   @override
   void initState() {
     super.initState();
     _updateConnectionStatus();
 
-    // Подписываемся на изменения типа источника
     _dataManager.typeStream.listen((_) {
       if (mounted) {
         _updateConnectionStatus();
@@ -31,6 +39,8 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     });
   }
 
+  /// Считывает статус подключения и режим из менеджера: реальный источник
+  /// — статус BleProvider, mock — «подключено».
   void _updateConnectionStatus() {
     final dataSource = _dataManager.currentDataSource;
     if (dataSource != null) {
@@ -49,6 +59,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     }
   }
 
+  /// Заголовок бейджа статуса (верхним регистром).
   String _getConnectionText() {
     switch (_connectionStatus) {
       case ConnectionStatus.connected:
@@ -62,6 +73,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     }
   }
 
+  /// Цвет бейджа статуса.
   Color _getConnectionColor() {
     switch (_connectionStatus) {
       case ConnectionStatus.connected:
@@ -75,6 +87,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     }
   }
 
+  /// Подпись под названием прибора: mock-режим или состояние BLE.
   String _getConnectionStatusText() {
     if (_isMockMode) return 'MOCK-режим · данные из локальной БД';
     switch (_connectionStatus) {
@@ -89,6 +102,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     }
   }
 
+  /// Переподключение к прибору (disconnect + connect у BleProvider).
   Future<void> _handleReconnect() async {
     if (!mounted) return;
 
@@ -112,6 +126,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     }
   }
 
+  /// «Забыть»: отключается от прибора и показывает подтверждение.
   Future<void> _handleForget() async {
     await _dataManager.currentDataSource?.disconnect();
     if (mounted) {
@@ -125,6 +140,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     }
   }
 
+  /// Разметка: карточка прибора, «О приборе», кнопки.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -364,6 +380,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     );
   }
 
+  /// Строка «метка — значение» в карточке «О приборе».
   Widget _buildInfoRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

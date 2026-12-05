@@ -13,9 +13,16 @@ class HealthScoreResult {
     this.missingTests = const [],
   });
 
+  /// true, если итоговый балл посчитан (хоть что-то завершено).
   bool get hasScore => score != null;
 }
 
+/// Расчёт Health Score кабеля (ADR-011).
+///
+/// Суб-скоры трёх тестов (целостность, CMRR, АЧХ) складываются с весами,
+/// зависящими от типа кабеля. Веса запущенных, но незавершённых тестов
+/// перераспределяются на завершённые — балл по подмножеству корректен.
+/// Катастрофа (обрыв/КЗ) даёт 0 независимо от остальных тестов.
 class HealthScoreCalculator {
   // Константы
   static const double continuityOkThreshold = 5.0; // Ω
@@ -31,9 +38,11 @@ class HealthScoreCalculator {
     CableType.jackTs: {'continuity': 0.60, 'cmrr': 0.00, 'freq': 0.40},
   };
 
-  // --------------------------------------------------------------------------
-  // Главный метод расчёта Health Score
-  // --------------------------------------------------------------------------
+  /// Считает Health Score.
+  ///
+  /// Катастрофа (open/short в любом проводнике) — сразу 0. Если ни один
+  /// запущенный тест не завершён — score = null. Если завершены не все
+  /// запущенные — isPartial = true, missingTests перечисляет их.
   static HealthScoreResult calculate({
     required CableType cableType,
     required List<Map<String, dynamic>> continuityConductors,
@@ -139,9 +148,7 @@ class HealthScoreCalculator {
     );
   }
 
-  // --------------------------------------------------------------------------
-  // Суб-скор целостности (Sc)
-  // --------------------------------------------------------------------------
+  /// Суб-скор целостности Sc: среднее по проводникам баллов сопротивления.
   static double _calculateContinuityScore(
     List<Map<String, dynamic>> conductors,
   ) {
@@ -155,6 +162,8 @@ class HealthScoreCalculator {
     return sumScores / conductors.length;
   }
 
+  /// Балл одного проводника: до 5 Ом — линейно 100→80, дальше спад до 0
+  /// к 50 Ом (порог «fail»).
   static double _singleContinuityScore(double r) {
     if (r < 5.0) {
       double score = 100.0 - 4.0 * r;
@@ -165,9 +174,8 @@ class HealthScoreCalculator {
     }
   }
 
-  // --------------------------------------------------------------------------
-  // Суб-скор CMRR (Sm)
-  // --------------------------------------------------------------------------
+  /// Суб-скор CMRR Sm: до 20 дБ — 0, 20–60 дБ — линейный рост 0→80,
+  /// выше — +1 балл за дБ с потолком 100.
   static double _calculateCmrrScore(double cmrrDb) {
     if (cmrrDb < 20.0) return 0.0;
     if (cmrrDb < 60.0) {
@@ -178,9 +186,8 @@ class HealthScoreCalculator {
     }
   }
 
-  // --------------------------------------------------------------------------
-  // Суб-скор АЧХ (Sf)
-  // --------------------------------------------------------------------------
+  /// Суб-скор АЧХ Sf: 100 − 14·пик − 6·σ в аудиодиапазоне плюс отдельный
+  /// штраф за завал на сверхзвуковых точках (27..29), пик выше 3 дБ.
   static double _calculateFreqResponseScore(List<double> v) {
     final stats = FreqResponseStats.fromValues(v);
     if (stats.noSignal) return 0.0;
@@ -202,21 +209,21 @@ class HealthScoreCalculator {
     return sf.clamp(0.0, 100.0);
   }
 
-  // --------------------------------------------------------------------------
-  // Вспомогательные методы для получения статусов (для UI)
-  // --------------------------------------------------------------------------
+  /// Категория сопротивления для UI: ok (<5 Ом) / warning (<50) / fail.
   static String getContinuityStatus(double r) {
     if (r < 5.0) return 'ok';
     if (r < 50.0) return 'warning';
     return 'fail';
   }
 
+  /// Категория CMRR для UI: excellent (>60 дБ) / ok (≥40) / fail.
   static String getCmrrStatus(double cmrrDb) {
     if (cmrrDb > 60.0) return 'excellent';
     if (cmrrDb >= 40.0) return 'ok';
     return 'fail';
   }
 
+  /// Категория АЧХ для UI по пику и σ: excellent / ok (≤3 дБ) / fail.
   static String getFreqResponseStatus(double peak, double sigma) {
     if (peak <= 1.0 && sigma <= 1.0) return 'excellent';
     if (peak <= 3.0 && sigma <= 3.0) return 'ok';

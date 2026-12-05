@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+/// Нижняя навигация: Главная / Коллекция / Hub / Настройки.
 class BottomNavBar extends StatelessWidget {
+  /// Индекс активной вкладки.
   final int currentIndex;
+  /// Колбэк выбора вкладки.
   final Function(int) onTap;
 
   const BottomNavBar({
@@ -10,6 +13,8 @@ class BottomNavBar extends StatelessWidget {
     required this.onTap,
   });
 
+  /// Тёмный NavigationBar: у выбранного пункта оранжевые иконка и подпись,
+  /// индикатор скрыт.
   @override
   Widget build(BuildContext context) {
     return Container(

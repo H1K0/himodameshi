@@ -9,9 +9,14 @@ import 'cable_passport_screen.dart';
 import '/domain/freq_response_stats.dart';
 import '/data/sync/sync_engine.dart';
 
+/// Экран результатов: итоговый статус, измерения и сохранение
+/// в коллекцию; либо просмотр архивной сессии по [sessionId].
 class TestingResultsScreen extends StatefulWidget {
+  /// Тип кабеля (для свежего теста).
   final CableType? cableType;
+  /// Выбранные тесты прогона.
   final List<TestType> selectedTests;
+  /// Длительность прогона, сек.
   final double totalTimeSeconds;
 
   // Данные для режима "только что протестировали"
@@ -38,14 +43,21 @@ class TestingResultsScreen extends StatefulWidget {
 }
 
 class _TestingResultsScreenState extends State<TestingResultsScreen> {
+  /// Идёт загрузка сессии из БД (режим истории).
   bool _isLoading = false;
 
+  /// Данные теста: тип кабеля.
   late CableType _cableType;
+  /// Данные теста: целостность (проводники).
   late Map<String, dynamic>? _continuityResult;
+  /// Данные теста: CMRR, дБ.
   late double? _cmrrDb;
+  /// Данные теста: 30 точек АЧХ.
   late List<double>? _freqValues;
+  /// Балл, сохранённый в БД (режим истории).
   int? _savedHealthScore;
 
+  /// Режим истории: грузит сессию из БД; иначе берёт данные виджета.
   @override
   void initState() {
     super.initState();
@@ -59,6 +71,8 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     }
   }
 
+  /// Разбирает сессию из БД: тип кабеля, результаты тестов
+  /// и сохранённый балл.
   Future<void> _loadFromDb() async {
     setState(() => _isLoading = true);
     final data = await DatabaseHelper().getSessionDetails(widget.sessionId!);
@@ -68,7 +82,6 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
       return;
     }
 
-    // Парсим данные из БД
     _savedHealthScore = data['health_score'] as int?;
     final cableTypeStr = data['cable_type'] as String;
     _cableType = cableTypeStr == 'xlr'
@@ -92,10 +105,9 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     setState(() => _isLoading = false);
   }
 
-  // -------------------------------------------------------------------------
-  // Расчёт Health Score по данным
-  // -------------------------------------------------------------------------
 
+  /// Расчёт Health Score по данным экрана; флаги *Run — по выбранным
+  /// тестам или наличию данных (для архивных сессий).
   HealthScoreResult get _healthResult {
     final conductors =
         (_continuityResult?['conductors'] as List?)
@@ -117,14 +129,14 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     );
   }
 
+  /// Балл: сохранённый (режим истории) или рассчитанный.
   int get _healthScore {
-    // Если смотрим из истории — берем сохраненный в БД результат
     if (_savedHealthScore != null) return _savedHealthScore!;
 
-    // Иначе (после теста) считаем по формуле
     return (_healthResult.score ?? 0).round();
   }
 
+  /// Время прогона в виде «N мин N с».
   String get _formattedTime {
     if (widget.totalTimeSeconds < 60) {
       return '${widget.totalTimeSeconds.toStringAsFixed(1)} с';
@@ -135,6 +147,7 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     }
   }
 
+  /// Подпись типа кабеля с числом контактов.
   String get _cableDisplayName {
     switch (_cableType) {
       case CableType.jackTs:
@@ -146,6 +159,7 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     }
   }
 
+  /// Вердикт: ИСПРАВЕН / ВНИМАНИЕ / БРАК / НЕПОЛНЫЙ.
   String get _statusText {
     final score = _healthScore;
     if (_healthResult.score == null) return 'НЕПОЛНЫЙ';
@@ -154,6 +168,7 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     return 'БРАК';
   }
 
+  /// Цвет вердикта.
   Color get _statusColor {
     if (_healthResult.score == null) return const Color(0xFF888888);
     final score = _healthScore;
@@ -217,6 +232,8 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     return 'спад −${stats.peak.toStringAsFixed(1)} дБ';
   }
 
+  /// Диалог повтора теста: текущий результат отбрасывается, прогон
+  /// запускается заново.
   void _showRepeatDialog(BuildContext context) {
     showDialog(
       context: context,
@@ -335,10 +352,12 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     );
   }
 
+  /// «Отбросить»: выход к корню навигации без сохранения.
   void _discardResult(BuildContext context) {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
+  /// Открывает шит сохранения результата в коллекцию.
   void _showSaveToCollectionSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -356,6 +375,8 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     );
   }
 
+  /// Разметка: статус-карточка, измерения, кнопки действий
+  /// (кроме режима истории).
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -596,6 +617,7 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     );
   }
 
+  /// Строка измерения: иконка статуса, название, значение.
   Widget _buildMeasurementItem({
     required String title,
     required String value,
@@ -671,6 +693,8 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
     );
   }
 
+  /// Блок АЧХ: строка со спадом, кнопка «детали» (открывает DetailsScreen
+  /// с LLM-комментарием) и мини-график.
   Widget _buildFreqResponseItem(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -805,12 +829,14 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
   }
 }
 
-// Мини-график для АЧХ в результатах
+/// Мини-график АЧХ (46 px): сетка и кривая; красный при провале
+/// ниже −3 дБ.
 class _MiniGraphPainter extends CustomPainter {
   final List<double>? values;
 
   _MiniGraphPainter({this.values});
 
+  /// Рисует сетку и кривую отклонений по 30 точкам.
   @override
   void paint(Canvas canvas, Size size) {
     final width = size.width;
@@ -862,21 +888,27 @@ class _MiniGraphPainter extends CustomPainter {
     canvas.drawPath(path, graphPaint);
   }
 
+  /// Перерисовка при смене данных.
   @override
   bool shouldRepaint(covariant _MiniGraphPainter oldDelegate) {
     return oldDelegate.values != values;
   }
 }
 
-// ---------------------------------------------------------------------
-// Bottom sheet для сохранения в коллекцию (с интеграцией БД)
-// ---------------------------------------------------------------------
+/// Шит сохранения: новый кабель (имя, цветовая метка, заметка) или
+/// добавление сессии к существующему кабелю.
 class _SaveToCollectionSheet extends StatefulWidget {
+  /// Тип тестируемого кабеля.
   final CableType cableType;
+  /// Выбранные тесты (какие результаты сохранять).
   final List<TestType> selectedTests;
+  /// Итоговый балл прогона.
   final int healthScore;
+  /// Сводка целостности (текст для превью).
   final String continuityResult;
+  /// CMRR, дБ.
   final double cmrrDb;
+  /// Сводка АЧХ (текст для превью).
   final String freqResponseResult;
   final double totalTimeSeconds;
 
@@ -894,16 +926,26 @@ class _SaveToCollectionSheet extends StatefulWidget {
   State<_SaveToCollectionSheet> createState() => _SaveToCollectionSheetState();
 }
 
+/// Состояние шита: режим сохранения, поля нового кабеля и список
+/// существующих.
 class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
+  /// Режим: новый кабель (true) или добавление к существующему.
   bool _isNewCable = true;
+  /// Выбранная цветовая метка нового кабеля.
   Color _selectedColor = const Color(0xFF639922);
+  /// Поле имени нового кабеля.
   final TextEditingController _nameController = TextEditingController();
+  /// Поле заметки.
   final TextEditingController _noteController = TextEditingController();
 
+  /// Существующие кабели (для режима «к существующему»).
   List<Map<String, dynamic>> _cables = [];
+  /// Идёт загрузка списка кабелей.
   bool _isLoading = true;
+  /// Выбранный существующий кабель.
   String? _selectedCableId;
 
+  /// Палитра цветовых меток (та же, что в коллекции).
   final List<Color> _colorPalette = const [
     Color(0xFF639922),
     Color(0xFFEF9F27),
@@ -913,12 +955,14 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     Color(0xFF1ABC9C),
   ];
 
+  /// Грузит список существующих кабелей.
   @override
   void initState() {
     super.initState();
     _loadCables();
   }
 
+  /// Кабели из БД для режима «к существующему».
   Future<void> _loadCables() async {
     setState(() => _isLoading = true);
     try {
@@ -940,6 +984,7 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     }
   }
 
+  /// Метка типа кабеля для списка.
   String _cableTypeDisplay(String type) {
     switch (type) {
       case 'jack_ts':
@@ -953,14 +998,17 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     }
   }
 
+  /// hex без «#» → Color.
   Color _hexToColor(String hex) {
     return Color(int.parse('FF$hex', radix: 16));
   }
 
+  /// Color → hex без «#» и альфы (формат БД и Hub).
   String _colorToHex(Color color) {
     return color.toARGB32().toRadixString(16).substring(2);
   }
 
+  /// CableType → строка БД.
   String _mapCableType(CableType type) {
     switch (type) {
       case CableType.jackTs:
@@ -972,6 +1020,8 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     }
   }
 
+  /// Проводники для сохранения. ЗАГЛУШКА: ok-значения по типу разъёма —
+  /// реальные измерения прогона в шит не передаются.
   List<Map<String, dynamic>> _parseContinuityResult() {
     if (widget.cableType == CableType.xlr) {
       return [
@@ -993,18 +1043,22 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     }
   }
 
+  /// Статус целостности для БД (заглушка — всегда ok).
   String _getContinuityStatus() {
     return 'ok';
   }
 
+  /// Статус CMRR по величине: excellent / ok / fail.
   String _getCmrrStatus() {
     if (widget.cmrrDb >= 60) return 'excellent';
     if (widget.cmrrDb >= 40) return 'ok';
     return 'fail';
   }
 
+  /// Точки АЧХ для сохранения. ЗАГЛУШКА: плоская кривая с завалом к 40 кГц
+  /// — реальная кривая прогона в шит не передаётся. Локально храним только
+  /// магнитуды (дБ); частотную ось f добавляет сервер.
   List<num> _generateFreqPoints() {
-    // Плоский список магнитуд (дБ); частотную ось f добавляет сервер.
     return [
       0.1,
       0.1,
@@ -1039,12 +1093,17 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     ];
   }
 
+  /// Статус АЧХ по тексту сводки.
   String _getFreqStatus() {
     if (widget.freqResponseResult.contains('−2.1')) return 'excellent';
     if (widget.freqResponseResult.contains('−3')) return 'ok';
     return 'fail';
   }
 
+  /// Пишет сессию и её результаты в БД, пересчитывает health_incomplete
+  /// (по наличию результатов — NewTest требует) и запускает фоновый push
+  /// в Hub, если у кабеля есть команда (sync.md §7; fire-and-forget —
+  /// UI не ждёт сети, синхронизация докрутится в фоне).
   Future<void> _saveTestSession(String cableId) async {
     final int now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final String bleDeviceId = 'HM-2A4F-001';
@@ -1086,13 +1145,12 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
       });
     }
 
-    // health_incomplete пересчитывается по наличию результатов (NewTest требует).
     await DatabaseHelper().recomputeHealthIncomplete(sessionId);
-    // Push нового теста в Hub, если у кабеля есть команда (sync.md §7).
-    // Fire-and-forget: UI не ждёт сети; синхронизация докрутится в фоне.
     HimoSync().run();
   }
 
+  /// Сохранение: создание нового кабеля или добавление сессии
+  /// к выбранному; после — переход в паспорт кабеля.
   Future<void> _save() async {
     if (_isNewCable) {
       final String name = _nameController.text.trim();
@@ -1196,6 +1254,7 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     }
   }
 
+  /// Освобождает контроллеры полей.
   @override
   void dispose() {
     _nameController.dispose();
@@ -1203,6 +1262,7 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     super.dispose();
   }
 
+  /// Разметка шита: ручка, заголовок, режимы, поля/список, «Сохранить».
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -1302,6 +1362,7 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     );
   }
 
+  /// Кнопка-переключатель режима сохранения.
   Widget _buildModeButton(String title, String subtitle, bool isNew) {
     final isSelected = _isNewCable == isNew;
     return Expanded(
@@ -1349,6 +1410,7 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     );
   }
 
+  /// Выбор цветовой метки нового кабеля.
   Widget _buildColorPicker() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1397,6 +1459,7 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     );
   }
 
+  /// Поле названия нового кабеля.
   Widget _buildNameField() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1447,6 +1510,7 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     );
   }
 
+  /// Поле заметки (опциональной).
   Widget _buildNoteField() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1498,6 +1562,7 @@ class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
     );
   }
 
+  /// Список существующих кабелей для добавления сессии.
   Widget _buildExistingCablesList() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),

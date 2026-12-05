@@ -25,6 +25,8 @@ const List<String> kLabelPalette = [
   '1ABC9C',
 ];
 
+/// Экран коллекции: поиск, фильтры (статус / тип / цветовая метка),
+/// сортировка и список кабелей.
 class CollectionScreen extends StatefulWidget {
   const CollectionScreen({super.key});
 
@@ -33,41 +35,55 @@ class CollectionScreen extends StatefulWidget {
 }
 
 class _CollectionScreenState extends State<CollectionScreen> {
+  /// Менеджер источников (singleton).
   final BleDataManager _dataManager = BleDataManager();
 
+  /// Полный список кабелей из БД.
   List<Map<String, dynamic>> _allCables = [];
+  /// Список после фильтров и сортировки (то, что показано).
   List<Map<String, dynamic>> _filteredCables = [];
+  /// Идёт загрузка кабелей.
   bool _isLoading = true;
+  /// Текст ошибки загрузки (пусто — всё хорошо).
   String _error = '';
 
   // Фильтры и сортировка
+  /// Фильтр по категории Health Score.
   ColorFilter _colorFilter = ColorFilter.all;
+  /// Фильтр по типу кабеля.
   TypeFilter _typeFilter = TypeFilter.all;
   String? _labelFilter; // hex без решётки, null — не фильтруем
+  /// Поле сортировки списка.
   SortField _sortField = SortField.date;
+  /// Направление сортировки.
   SortDirection _sortDirection = SortDirection.descending;
+  /// Открыто ли выпадающее меню сортировки.
   bool _sortMenuOpen = false;
+  /// Строка поиска по имени.
   String _searchQuery = '';
 
+  /// Контроллер поля поиска.
   final TextEditingController _searchController = TextEditingController();
 
+  /// Грузит кабели и подписывается на смену источника данных.
   @override
   void initState() {
     super.initState();
     _loadCables();
 
-    // Подписываемся на смену источника данных (mock/real)
     _dataManager.typeStream.listen((_) {
       _loadCables(); // перезагружаем при переключении
     });
   }
 
+  /// Освобождает контроллер поиска.
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
 
+  /// Загружает все кабели и применяет фильтры к ним.
   Future<void> _loadCables() async {
     setState(() {
       _isLoading = true;
@@ -90,6 +106,8 @@ class _CollectionScreenState extends State<CollectionScreen> {
     }
   }
 
+  /// Каскад: поиск по имени → категория статуса → тип → цветовая метка,
+  /// затем сортировка по выбранному полю и направлению.
   void _applyFilters() {
     List<Map<String, dynamic>> filtered = List.from(_allCables);
 
@@ -185,11 +203,13 @@ class _CollectionScreenState extends State<CollectionScreen> {
     });
   }
 
+  /// Обновляет строку поиска и перефильтровывает список.
   void _updateSearch(String query) {
     _searchQuery = query;
     _applyFilters();
   }
 
+  /// Фильтр по статусу (сбрасывает фильтр типа — они взаимоисключающие).
   void _setColorFilter(ColorFilter filter) {
     setState(() {
       _colorFilter = filter;
@@ -198,6 +218,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     _applyFilters();
   }
 
+  /// Фильтр по типу (сбрасывает фильтр статуса).
   void _setTypeFilter(TypeFilter filter) {
     setState(() {
       _typeFilter = filter;
@@ -206,6 +227,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     _applyFilters();
   }
 
+  /// Фильтр по цветовой метке; повторный клик по той же — снятие.
   void _setLabelFilter(String? hex) {
     setState(() {
       _labelFilter = _labelFilter == hex ? null : hex;
@@ -213,6 +235,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     _applyFilters();
   }
 
+  /// Сброс всех фильтров.
   void _clearFilters() {
     setState(() {
       _colorFilter = ColorFilter.all;
@@ -222,6 +245,8 @@ class _CollectionScreenState extends State<CollectionScreen> {
     _applyFilters();
   }
 
+  /// Смена поля сортировки; повторный клик по тому же полю меняет
+  /// направление.
   void _setSortField(SortField field) {
     if (_sortField == field) {
       setState(() {
@@ -238,6 +263,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     _applyFilters();
   }
 
+  /// Переключение направления сортировки.
   void _toggleSortDirection() {
     setState(() {
       _sortDirection = _sortDirection == SortDirection.ascending
@@ -247,6 +273,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     _applyFilters();
   }
 
+  /// Цвет числа Health Score (пороги 80/50).
   Color _getScoreColor(int? score) {
     if (score == null) return const Color(0xFF666666);
     if (score >= 80) return const Color(0xFF97C459);
@@ -254,11 +281,14 @@ class _CollectionScreenState extends State<CollectionScreen> {
     return const Color(0xFFE24B4A);
   }
 
+  /// Текст балла или прочерк, если тестов не было.
   String _getScoreText(int? score) {
     if (score == null) return '—';
     return '${score.toInt()}';
   }
 
+  /// Открывает паспорт кабеля; после возврата перезагружает список
+  /// (имя/заметка/удаление могли измениться).
   Future<void> _navigateToCableDetail(Map<String, dynamic> cable) async {
     final String cableId = cable['id'];
 
@@ -273,10 +303,10 @@ class _CollectionScreenState extends State<CollectionScreen> {
         ),
       ),
     );
-    // Обновляем список после возврата: имя/заметка/удаление могли измениться.
     _loadCables();
   }
 
+  /// Склонение «проверка / проверки / проверок».
   String _getChecksWord(int count) {
     if (count % 10 == 1 && count % 100 != 11) return 'проверка';
     if (count % 10 >= 2 &&
@@ -287,6 +317,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     return 'проверок';
   }
 
+  /// Короткая метка типа кабеля.
   String _getTypeLabelFromString(String type) {
     switch (type) {
       case 'xlr':
@@ -300,6 +331,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     }
   }
 
+  /// Число кабелей в категории статуса (для чипов с количеством).
   int _getCountByColor(String color) {
     return _allCables.where((c) {
       final int? score = c['healthScore'];
@@ -311,6 +343,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     }).length;
   }
 
+  /// Склонение «кабель / кабеля / кабелей».
   String _getCableWord(int count) {
     if (count % 10 == 1 && count % 100 != 11) return 'кабель';
     if (count % 10 >= 2 && count % 10 <= 4 && count % 100 ~/ 10 != 1) {
@@ -319,6 +352,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     return 'кабелей';
   }
 
+  /// Подпись текущей сортировки в подзаголовке шапки.
   String get _sortLabel {
     switch (_sortField) {
       case SortField.date:
@@ -334,6 +368,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     }
   }
 
+  /// Разметка: спиннер / экран ошибки / контент списка.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -440,6 +475,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     );
   }
 
+  /// Квадратная кнопка-иконка в шапке (сортировка, направление).
   Widget _buildHeaderButton({
     required IconData icon,
     required VoidCallback onTap,
@@ -459,6 +495,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     );
   }
 
+  /// Выпадающее меню сортировки: дата / Health Score / имя.
   Widget _buildSortMenu() {
     Widget item(SortField field, String label) {
       final selected = _sortField == field;
@@ -535,6 +572,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     );
   }
 
+  /// Поле поиска по имени.
   Widget _buildSearch() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
@@ -650,12 +688,14 @@ class _CollectionScreenState extends State<CollectionScreen> {
     );
   }
 
+  /// Hex-строка → Color (некорректное значение — серый).
   Color _hexColor(String hex) {
     final v = int.tryParse(hex.replaceFirst('#', ''), radix: 16);
     if (v == null) return const Color(0xFF666666);
     return Color(0xFF000000 | v);
   }
 
+  /// Чип-фильтр с текстом.
   Widget _buildFilterChip(
     String label,
     bool isSelected, {
@@ -693,6 +733,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     );
   }
 
+  /// Чип-фильтр статуса с цветной точкой и количеством.
   Widget _buildDotChip(String label, Color dotColor, ColorFilter filter) {
     final isSelected = _colorFilter == filter;
     return Padding(
@@ -740,6 +781,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     );
   }
 
+  /// Чип фильтра по типу кабеля.
   Widget _buildTypeChip(String label, TypeFilter filter) {
     final isSelected = _typeFilter == filter;
     return _buildFilterChip(
@@ -749,6 +791,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     );
   }
 
+  /// Список кабелей (или заглушка «Нет кабелей»).
   Widget _buildCableList() {
     if (_filteredCables.isEmpty) {
       return ListView(
@@ -878,6 +921,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
     );
   }
 
+  /// Относительное время последней проверки строки.
   String _lastCheckText(dynamic ts) {
     if (ts == null) return 'нет данных';
     final int? seconds = ts is int ? ts : int.tryParse(ts.toString());

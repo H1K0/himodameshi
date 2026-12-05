@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import '/data/test_models.dart';
 import 'testing_progress_screen.dart';
 
+/// Экран «Новый тест»: выбор типа кабеля и набора тестов.
 class TestingScreen extends StatefulWidget {
+  /// Возврат на предыдущий экран.
   final VoidCallback onBack;
+  /// Предустановленный тип кабеля (при перепроверке из паспорта).
   final CableType? preselectedCableType;
 
   /// Тип заблокирован (прототип type-locked): у кабеля уже есть тесты,
@@ -21,30 +24,33 @@ class TestingScreen extends StatefulWidget {
   State<TestingScreen> createState() => _TestingScreenState();
 }
 
+/// Состояние экрана: выбранный тип кабеля и набор тестов.
 class _TestingScreenState extends State<TestingScreen> {
+  /// Выбранный тип кабеля.
   CableType _selectedCable = CableType.jackTs;
+  /// Выбранные тесты (по умолчанию целостность + АЧХ).
   final Set<TestType> _selectedTests = {
     TestType.continuity,
     TestType.freqResponse,
   };
 
+  /// Применяет предустановленный тип и убирает CMRR, если он неприменим.
   @override
   void initState() {
     super.initState();
-    // Если передан предустановленный тип кабеля, используем его
     _selectedCable = widget.preselectedCableType ?? CableType.jackTs;
 
-    // Если выбран Jack TS и CMRR был в выбранных тестах — убираем
     if (!_selectedCable.supportsCmrr &&
         _selectedTests.contains(TestType.cmrr)) {
       _selectedTests.remove(TestType.cmrr);
     }
   }
 
-  // Блокирован ли CMRR
+  /// true, если CMRR не применяется к выбранному типу (Jack TS —
+  /// небалансный).
   bool get _isCmrrBlocked => !_selectedCable.supportsCmrr;
 
-  // Общее время тестирования
+  /// Сумма длительностей выбранных тестов, сек.
   int get _totalDuration {
     int total = 0;
     for (final test in _selectedTests) {
@@ -53,6 +59,7 @@ class _TestingScreenState extends State<TestingScreen> {
     return total;
   }
 
+  /// Текст кнопки старта с оценкой времени («Старт · ~N сек»).
   String get _startButtonText {
     final minutes = _totalDuration ~/ 60;
     final seconds = _totalDuration % 60;
@@ -63,17 +70,19 @@ class _TestingScreenState extends State<TestingScreen> {
     }
   }
 
+  /// Выбор типа кабеля (игнорируется при typeLocked); для небалансных
+  /// снимает CMRR из набора.
   void _selectCable(CableType cable) {
     if (widget.typeLocked) return; // у кабеля уже есть тесты — тип не меняем
     setState(() {
       _selectedCable = cable;
-      // Если выбран Jack TS и CMRR был выбран — убираем его
       if (!cable.supportsCmrr && _selectedTests.contains(TestType.cmrr)) {
         _selectedTests.remove(TestType.cmrr);
       }
     });
   }
 
+  /// Включает/выключает тест в наборе.
   void _toggleTest(TestType test, bool isSelected) {
     if (!isSelected && test == TestType.cmrr && _isCmrrBlocked) {
       return;
@@ -87,9 +96,9 @@ class _TestingScreenState extends State<TestingScreen> {
     });
   }
 
+  /// Валидирует выбор (хотя бы один тест) и открывает экран прогресса.
   void _startTesting() {
     if (_selectedTests.isEmpty) {
-      // Показать snackbar, что нужно выбрать хотя бы один тест
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Выберите хотя бы один тест'),
@@ -111,6 +120,8 @@ class _TestingScreenState extends State<TestingScreen> {
     );
   }
 
+  /// Разметка: шаг 1 — тип кабеля, шаг 2 — подключение, шаг 3 — тесты,
+  /// кнопка «Старт».
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -313,6 +324,7 @@ class _TestingScreenState extends State<TestingScreen> {
     );
   }
 
+  /// Карточка типа кабеля с кастомной иконкой разъёма.
   Widget _buildCableTypeCard(CableType type, {required String iconPath}) {
     final isSelected = _selectedCable == type;
 
@@ -353,6 +365,7 @@ class _TestingScreenState extends State<TestingScreen> {
     );
   }
 
+  /// Иконка разъёма (ts/trs/xlr) нужного цвета через CustomPaint.
   Widget _buildCableIcon(String type, bool isSelected) {
     final color = isSelected
         ? const Color(0xFFEF9F27)
@@ -382,6 +395,8 @@ class _TestingScreenState extends State<TestingScreen> {
     }
   }
 
+  /// Карточка-переключатель теста: номер, название, длительность,
+  /// галочка; заблокированный тест — полупрозрачный.
   Widget _buildTestCard({
     required TestType test,
     required bool isSelected,
@@ -490,6 +505,7 @@ class _TestingScreenState extends State<TestingScreen> {
     );
   }
 
+  /// Порядковый номер теста в кружке (1/2/3).
   String _getTestNumber(TestType test) {
     switch (test) {
       case TestType.continuity:
@@ -503,11 +519,13 @@ class _TestingScreenState extends State<TestingScreen> {
 }
 
 // Кастомные иконки для типов кабелей
+/// Иконка Jack TS: корпус разъёма и один контакт.
 class _TsIconPainter extends CustomPainter {
   final Color color;
 
   _TsIconPainter({required this.color});
 
+  /// Рисует иконку TS: корпус, контакт, кружок на конце.
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -523,15 +541,18 @@ class _TsIconPainter extends CustomPainter {
     canvas.drawCircle(const Offset(37, 14), 2, paint);
   }
 
+  /// Статичная иконка — перерисовка не нужна.
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+/// Иконка Jack TRS: корпус и два контакта (tip и ring).
 class _TrsIconPainter extends CustomPainter {
   final Color color;
 
   _TrsIconPainter({required this.color});
 
+  /// Рисует иконку TRS.
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -549,15 +570,18 @@ class _TrsIconPainter extends CustomPainter {
     canvas.drawCircle(const Offset(37, 14), 2, paint);
   }
 
+  /// Статичная иконка — перерисовка не нужна.
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+/// Иконка XLR: скруглённый корпус, три пина и хвост.
 class _XlrIconPainter extends CustomPainter {
   final Color color;
 
   _XlrIconPainter({required this.color});
 
+  /// Рисует иконку XLR.
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -581,6 +605,7 @@ class _XlrIconPainter extends CustomPainter {
     canvas.drawRect(const Rect.fromLTWH(29, 12, 9, 4), paint);
   }
 
+  /// Статичная иконка — перерисовка не нужна.
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

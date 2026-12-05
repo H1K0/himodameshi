@@ -3,8 +3,12 @@ import '/data/ble_data_manager.dart';
 import '/data/ble_provider.dart';
 import '/data/ble_real_data_source.dart';
 
+/// Всплывающее меню BLE в шапке главной: статус прибора,
+/// переход к экрану устройства и переподключение.
 class BleMenu extends StatefulWidget {
+  /// Закрытие меню (клик по фону-оверлею).
   final VoidCallback onClose;
+  /// Переход к экрану устройства.
   final VoidCallback onNavigateToDevice;
 
   const BleMenu({
@@ -17,33 +21,36 @@ class BleMenu extends StatefulWidget {
   State<BleMenu> createState() => _BleMenuState();
 }
 
+/// Состояние меню: следит за статусом BLE и делает переподключение.
 class _BleMenuState extends State<BleMenu> {
+  /// Менеджер источников данных (singleton).
   final BleDataManager _dataManager = BleDataManager();
+  /// Последний известный статус подключения.
   late ConnectionStatus _connectionStatus = ConnectionStatus.disconnected;
+  /// Идёт переподключение (спиннер на кнопке).
   bool _isReconnecting = false;
 
+  /// Берёт начальный статус и подписывается на смену источника и данных.
   @override
   void initState() {
     super.initState();
-    // Получаем начальный статус
     _updateConnectionStatus();
 
-    // Подписываемся на изменения типа источника
     _dataManager.typeStream.listen((_) {
       if (mounted) {
         _updateConnectionStatus();
       }
     });
 
-    // Подписываемся на изменения статуса провайдера
     BleDataManager().currentDataSource?.dataStream.listen((_) {
-      // Обновляем статус при изменении данных
       if (mounted) {
         _updateConnectionStatus();
       }
     });
   }
 
+  /// Обновляет статус: у реального источника — из BleProvider,
+  /// в mock-режиме — всегда «подключено».
   void _updateConnectionStatus() {
     final dataSource = _dataManager.currentDataSource;
     if (dataSource != null) {
@@ -51,7 +58,6 @@ class _BleMenuState extends State<BleMenu> {
         if (dataSource is BleRealDataSource) {
           _connectionStatus = (dataSource).bleProvider.connectionStatus;
         } else {
-          // В мок-режиме всегда "подключены"
           _connectionStatus = ConnectionStatus.connected;
         }
       });
@@ -62,6 +68,7 @@ class _BleMenuState extends State<BleMenu> {
     }
   }
 
+  /// Подпись статуса для меню.
   String _getStatusText() {
     switch (_connectionStatus) {
       case ConnectionStatus.connected:
@@ -75,6 +82,7 @@ class _BleMenuState extends State<BleMenu> {
     }
   }
 
+  /// Цвет статуса: зелёный / красный / оранжевый / тёмно-красный.
   Color _getStatusColor() {
     switch (_connectionStatus) {
       case ConnectionStatus.connected:
@@ -88,6 +96,8 @@ class _BleMenuState extends State<BleMenu> {
     }
   }
 
+  /// Переподключение: у реального источника — disconnect + connect,
+  /// в mock-режиме — переключение на real.
   Future<void> _handleReconnect() async {
     if (!mounted) return;
 
@@ -98,11 +108,9 @@ class _BleMenuState extends State<BleMenu> {
     try {
       final dataSource = _dataManager.currentDataSource;
       if (dataSource is BleRealDataSource) {
-        // Для реального источника - переподключаемся
         await dataSource.bleProvider.disconnect();
         await dataSource.bleProvider.connect();
       } else {
-        // Для мок-режима просто переключаемся на реальный
         await _dataManager.switchTo(DataSourceType.real);
       }
     } finally {
@@ -115,6 +123,7 @@ class _BleMenuState extends State<BleMenu> {
     }
   }
 
+  /// Карточка меню: блок статуса прибора HM-2A4F и пункты-кнопки.
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -198,6 +207,7 @@ class _BleMenuState extends State<BleMenu> {
     );
   }
 
+  /// Пункт меню: иконка, подпись и опциональный спиннер на месте кнопки.
   Widget _buildMenuItem({
     required IconData icon,
     required String label,
