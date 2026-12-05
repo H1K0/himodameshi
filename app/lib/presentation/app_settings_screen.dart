@@ -29,8 +29,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
 
   /// Залогинен ли в Himo Hub.
   bool _loggedIn = false;
+
   /// Сколько объектов ждёт выгрузки (новые кабели + тесты).
   int _pendingUpload = 0;
+
   /// Статус BLE для строки «Устройство».
   ConnectionStatus _bleStatus = ConnectionStatus.disconnected;
 

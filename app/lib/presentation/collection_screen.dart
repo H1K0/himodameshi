@@ -40,25 +40,32 @@ class _CollectionScreenState extends State<CollectionScreen> {
 
   /// Полный список кабелей из БД.
   List<Map<String, dynamic>> _allCables = [];
+
   /// Список после фильтров и сортировки (то, что показано).
   List<Map<String, dynamic>> _filteredCables = [];
+
   /// Идёт загрузка кабелей.
   bool _isLoading = true;
+
   /// Текст ошибки загрузки (пусто — всё хорошо).
   String _error = '';
 
   // Фильтры и сортировка
   /// Фильтр по категории Health Score.
   ColorFilter _colorFilter = ColorFilter.all;
+
   /// Фильтр по типу кабеля.
   TypeFilter _typeFilter = TypeFilter.all;
   String? _labelFilter; // hex без решётки, null — не фильтруем
   /// Поле сортировки списка.
   SortField _sortField = SortField.date;
+
   /// Направление сортировки.
   SortDirection _sortDirection = SortDirection.descending;
+
   /// Открыто ли выпадающее меню сортировки.
   bool _sortMenuOpen = false;
+
   /// Строка поиска по имени.
   String _searchQuery = '';
 

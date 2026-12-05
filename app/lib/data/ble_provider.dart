@@ -36,21 +36,27 @@ class BleProvider {
   // Геттеры
   /// Подключённое BLE-устройство или null.
   BluetoothDevice? get connectedDevice => _connectedDevice;
+
   /// Текущий статус подключения.
   ConnectionStatus get connectionStatus => _connectionStatus;
+
   /// Согласованный MTU (0, если не подключены).
   int get currentMtu => _currentMtu;
+
   /// Текст последней ошибки подключения.
   String get lastError => _lastError;
+
   /// true, если статус — connected.
   bool get isConnected => _connectionStatus == ConnectionStatus.connected;
 
   // Стримы для UI
   final _statusController = StreamController<ConnectionStatus>.broadcast();
+
   /// Поток статуса подключения для UI.
   Stream<ConnectionStatus> get statusStream => _statusController.stream;
 
   final _mtuController = StreamController<int>.broadcast();
+
   /// Поток согласованного MTU.
   Stream<int> get mtuStream => _mtuController.stream;
 

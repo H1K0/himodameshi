@@ -6,6 +6,7 @@ import 'testing_progress_screen.dart';
 class TestingScreen extends StatefulWidget {
   /// Возврат на предыдущий экран.
   final VoidCallback onBack;
+
   /// Предустановленный тип кабеля (при перепроверке из паспорта).
   final CableType? preselectedCableType;
 
@@ -28,6 +29,7 @@ class TestingScreen extends StatefulWidget {
 class _TestingScreenState extends State<TestingScreen> {
   /// Выбранный тип кабеля.
   CableType _selectedCable = CableType.jackTs;
+
   /// Выбранные тесты (по умолчанию целостность + АЧХ).
   final Set<TestType> _selectedTests = {
     TestType.continuity,

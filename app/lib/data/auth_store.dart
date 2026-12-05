@@ -56,12 +56,16 @@ class AuthStore {
 
   /// Токен сеанса; null — не залогинен.
   String? get token => _token;
+
   /// id пользователя (UUID Hub).
   String? get userId => _userId;
+
   /// Ник пользователя.
   String? get nickname => _nickname;
+
   /// Момент истечения токена (UTC).
   DateTime? get expiresAt => _expiresAt;
+
   /// id выбранной команды (scope выгрузки); null — не выбрана.
   String? get teamId => _teamId;
 

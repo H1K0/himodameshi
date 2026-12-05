@@ -24,17 +24,22 @@ class StartupScreen extends StatefulWidget {
 class _StartupScreenState extends State<StartupScreen> {
   /// Текущий внутренний вид экрана.
   String _currentView = 'main';
+
   /// id кабеля, открытого в паспорте.
   String? _selectedCableId;
+
   /// Последние проверки для списка.
   List<Map<String, dynamic>> _recentCables = [];
+
   /// Идёт загрузка данных.
   bool _isLoading = true;
+
   /// Показано ли всплывающее меню BLE.
   bool _isBleMenuVisible = false;
 
   /// Менеджер источников (singleton).
   final BleDataManager _dataManager = BleDataManager();
+
   /// Статус BLE для бейджа в шапке.
   ConnectionStatus _bleStatus = ConnectionStatus.disconnected;
 
@@ -43,8 +48,10 @@ class _StartupScreenState extends State<StartupScreen> {
   int _excellentCount = 0;
   int _okCount = 0;
   int _failCount = 0;
+
   /// Подпись времени последней проверки.
   String? _lastTestTime;
+
   /// Работает ли источник в mock-режиме.
   bool _isMockMode = true;
 

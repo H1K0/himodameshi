@@ -17,10 +17,13 @@ class _BleDataTestScreenState extends State<BleDataTestScreen> {
 
   /// Последние пакеты: новые сверху, максимум 50.
   final List<Map<String, dynamic>> _receivedPackets = [];
+
   /// Текущий тип источника — для подсветки кнопок.
   DataSourceType _currentType = DataSourceType.mock;
+
   /// Идёт переключение источника.
   bool _isSwitching = false;
+
   /// Флаг «жив ли state» — слушатели стримов не отменяются,
   /// поэтому вместо mounted используется он.
   bool _isMounted = false;

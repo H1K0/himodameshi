@@ -24,32 +24,43 @@ class HubScreen extends StatefulWidget {
 class _HubScreenState extends State<HubScreen> {
   /// Хранилище сеанса (singleton).
   final AuthStore _auth = AuthStore();
+
   /// API-клиент Hub (singleton).
   final HimoClient _client = HimoClient();
+
   /// Движок синхронизации (singleton).
   final HimoSync _sync = HimoSync();
+
   /// Контроллер поиска по каталогу.
   final TextEditingController _searchController = TextEditingController();
 
   bool _loggedIn = false;
+
   /// Мои команды с сервера.
   List<Team> _teams = [];
+
   /// Выбранная команда (сохраняется в AuthStore).
   Team? _selectedTeam;
+
   /// Каталог кабелей выбранной команды с сервера.
   List<Cable> _catalog = const [];
+
   /// id кабелей команды, которые уже есть в локальной БД
   /// (метка «на телефоне»).
   Set<String> _localTeamCableIds = {};
+
   /// Идёт загрузка команд.
   bool _loadingTeams = false;
+
   /// Идёт загрузка каталога.
   bool _loadingCatalog = false;
+
   /// Идёт сеанс синхронизации.
   bool _syncing = false;
 
   /// Фильтр каталога: all | xlr | jack_ts | jack_trs | mine | archive.
   String _filter = 'all';
+
   /// Текст поиска по каталогу.
   String _searchQuery = '';
 

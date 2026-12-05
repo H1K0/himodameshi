@@ -38,13 +38,16 @@ class _LoginSheet extends StatefulWidget {
 class _LoginSheetState extends State<_LoginSheet> {
   /// Контроллер поля ника.
   final TextEditingController _nickController = TextEditingController();
+
   /// Контроллер поля пароля.
   final TextEditingController _passwordController = TextEditingController();
+
   /// Хранилище сеанса (singleton).
   final AuthStore _auth = AuthStore();
 
   /// true во время запроса — кнопки заблокированы.
   bool _busy = false;
+
   /// Текст последней ошибки входа/регистрации.
   String? _error;
 

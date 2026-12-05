@@ -2,6 +2,7 @@
 /// Все специфические ошибки наследуются от него.
 abstract class InsightException implements Exception {
   final String message;
+
   /// Хранит сообщение об ошибке для UI/логов.
   const InsightException(this.message);
 

@@ -13,9 +13,11 @@ import 'package:app/domain/insight_exceptions.dart';
 class ZaiInsightGenerator implements InsightGenerator {
   /// Ключ задаётся на сборке: --dart-define-from-file=config/dev.json.
   static const String _apiKey = String.fromEnvironment('ZAI_API_KEY');
+
   /// OpenAI-совместимый endpoint чат-комплишенов Z.ai.
   static const String _endpoint =
       'https://api.z.ai/api/paas/v4/chat/completions';
+
   /// Модель генерации комментария (быстрая и дешёвая).
   static const String _model = 'glm-4.7-flash';
 

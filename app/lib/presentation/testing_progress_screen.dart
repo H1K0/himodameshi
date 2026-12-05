@@ -11,8 +11,10 @@ import 'testing_results_screen.dart';
 class TestingProgressScreen extends StatefulWidget {
   /// Тип тестируемого кабеля.
   final CableType cableType;
+
   /// Выбранные тесты в порядке выполнения.
   final List<TestType> selectedTests;
+
   /// Оценка общего времени (для UI).
   final int totalDuration;
 
@@ -32,14 +34,19 @@ class TestingProgressScreen extends StatefulWidget {
 class _TestingProgressScreenState extends State<TestingProgressScreen> {
   /// Индекс текущего теста.
   int _currentTestIndex = 0;
+
   /// Прогресс текущего теста 0..1.
   double _progress = 0.0;
+
   /// Таймер прогресса текущего теста (тик 50 мс).
   Timer? _timer;
+
   /// Суммарное время прогона, сек.
   double _totalElapsedSeconds = 0.0;
+
   /// Таймер общего времени (тик 100 мс).
   Timer? _totalTimer;
+
   /// Момент старта текущего теста (прогресс — по реальному времени).
   DateTime? _testStartTime;
 
@@ -50,6 +57,7 @@ class _TestingProgressScreenState extends State<TestingProgressScreen> {
 
   /// Выбранные тесты.
   List<TestType> get _tests => widget.selectedTests;
+
   /// Текущий тест по индексу.
   TestType get _currentTest => _tests[_currentTestIndex];
 

@@ -32,6 +32,7 @@ class CableModel {
 
   /// Заголовок карточки: «Имя · ТИП».
   String get displayName => '$name · ${cableType.toUpperCase()}';
+
   /// Подпись карточки: «cmrr N дБ».
   String get displaySubtitle => 'cmrr $cmrrDb дБ';
 }

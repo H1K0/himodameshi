@@ -17,6 +17,7 @@ import 'testing_results_screen.dart';
 class CablePassportScreen extends StatefulWidget {
   /// id кабеля в локальной БД.
   final String cableId;
+
   /// Возврат на предыдущий экран.
   final VoidCallback onBack;
 
@@ -33,16 +34,20 @@ class CablePassportScreen extends StatefulWidget {
 class _CablePassportScreenState extends State<CablePassportScreen> {
   /// Кабель с историей сессий из БД (getCableWithHistory).
   Map<String, dynamic>? _cableData;
+
   /// Идёт загрузка паспорта.
   bool _isLoading = true;
+
   /// Текст ошибки загрузки.
   String _error = '';
   String? _teamName; // имя команды, если кабель выгружен в Hub
 
   /// Имя кабеля (или «Загрузка...»).
   String get _cableName => _cableData?['name'] ?? 'Загрузка...';
+
   /// Тип кабеля строкой («xlr» и т.п.).
   String get _cableType => _cableData?['cable_type'] ?? 'unknown';
+
   /// Заметка кабеля.
   String get _cableNote => _cableData?['note'] ?? '';
 

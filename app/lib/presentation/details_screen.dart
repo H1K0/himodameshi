@@ -12,20 +12,28 @@ import '/domain/insight_exceptions.dart';
 class DetailsScreen extends StatefulWidget {
   /// Тип кабеля.
   final CableType cableType;
+
   /// Итоговый Health Score (может быть null).
   final int? healthScore;
+
   /// Минимальное сопротивление проводников, Ом.
   final double? continuityMin;
+
   /// Максимальное сопротивление проводников, Ом.
   final double? continuityMax;
+
   /// CMRR, дБ.
   final double? cmrrDb;
+
   /// Пик |отклонения| АЧХ в аудиодиапазоне, дБ.
   final double? freqPeak;
+
   /// σ отклонений АЧХ в аудиодиапазоне, дБ.
   final double? freqSigma;
+
   /// 30 точек АЧХ для графика.
   final List<double>? freqValues;
+
   /// Был ли сентинел «нет сигнала» (−99 дБ).
   final bool freqHasNoSignal;
 
@@ -50,8 +58,10 @@ class DetailsScreen extends StatefulWidget {
 class _DetailsScreenState extends State<DetailsScreen> {
   /// Текст комментария LLM.
   String? _insight;
+
   /// Идёт запрос к генератору.
   bool _isLoading = true;
+
   /// Ошибка генерации (классифицируется для UI).
   InsightException? _error;
 

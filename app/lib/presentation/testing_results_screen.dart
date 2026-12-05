@@ -14,8 +14,10 @@ import '/data/sync/sync_engine.dart';
 class TestingResultsScreen extends StatefulWidget {
   /// Тип кабеля (для свежего теста).
   final CableType? cableType;
+
   /// Выбранные тесты прогона.
   final List<TestType> selectedTests;
+
   /// Длительность прогона, сек.
   final double totalTimeSeconds;
 
@@ -48,12 +50,16 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
 
   /// Данные теста: тип кабеля.
   late CableType _cableType;
+
   /// Данные теста: целостность (проводники).
   late Map<String, dynamic>? _continuityResult;
+
   /// Данные теста: CMRR, дБ.
   late double? _cmrrDb;
+
   /// Данные теста: 30 точек АЧХ.
   late List<double>? _freqValues;
+
   /// Балл, сохранённый в БД (режим истории).
   int? _savedHealthScore;
 
@@ -104,7 +110,6 @@ class _TestingResultsScreenState extends State<TestingResultsScreen> {
 
     setState(() => _isLoading = false);
   }
-
 
   /// Расчёт Health Score по данным экрана; флаги *Run — по выбранным
   /// тестам или наличию данных (для архивных сессий).
@@ -900,14 +905,19 @@ class _MiniGraphPainter extends CustomPainter {
 class _SaveToCollectionSheet extends StatefulWidget {
   /// Тип тестируемого кабеля.
   final CableType cableType;
+
   /// Выбранные тесты (какие результаты сохранять).
   final List<TestType> selectedTests;
+
   /// Итоговый балл прогона.
   final int healthScore;
+
   /// Сводка целостности (текст для превью).
   final String continuityResult;
+
   /// CMRR, дБ.
   final double cmrrDb;
+
   /// Сводка АЧХ (текст для превью).
   final String freqResponseResult;
   final double totalTimeSeconds;
@@ -931,17 +941,22 @@ class _SaveToCollectionSheet extends StatefulWidget {
 class _SaveToCollectionSheetState extends State<_SaveToCollectionSheet> {
   /// Режим: новый кабель (true) или добавление к существующему.
   bool _isNewCable = true;
+
   /// Выбранная цветовая метка нового кабеля.
   Color _selectedColor = const Color(0xFF639922);
+
   /// Поле имени нового кабеля.
   final TextEditingController _nameController = TextEditingController();
+
   /// Поле заметки.
   final TextEditingController _noteController = TextEditingController();
 
   /// Существующие кабели (для режима «к существующему»).
   List<Map<String, dynamic>> _cables = [];
+
   /// Идёт загрузка списка кабелей.
   bool _isLoading = true;
+
   /// Выбранный существующий кабель.
   String? _selectedCableId;
 

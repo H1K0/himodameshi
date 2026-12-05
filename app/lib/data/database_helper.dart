@@ -15,6 +15,7 @@ import '../domain/health_score_calculator.dart';
 /// (контракт — docs/spec/hub/sync.md).
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
+
   /// Возвращает единственный экземпляр хелпера.
   factory DatabaseHelper() => _instance;
   DatabaseHelper._internal();

@@ -98,6 +98,7 @@ class HimoSync {
   final ValueNotifier<SyncOutcome?> lastOutcome = ValueNotifier(null);
 
   bool _running = false;
+
   /// Идёт ли сейчас сеанс синхронизации.
   bool get isRunning => _running;
 

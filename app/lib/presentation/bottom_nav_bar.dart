@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 class BottomNavBar extends StatelessWidget {
   /// Индекс активной вкладки.
   final int currentIndex;
+
   /// Колбэк выбора вкладки.
   final Function(int) onTap;
 

@@ -8,6 +8,7 @@ import '/data/ble_real_data_source.dart';
 class BleMenu extends StatefulWidget {
   /// Закрытие меню (клик по фону-оверлею).
   final VoidCallback onClose;
+
   /// Переход к экрану устройства.
   final VoidCallback onNavigateToDevice;
 
@@ -25,8 +26,10 @@ class BleMenu extends StatefulWidget {
 class _BleMenuState extends State<BleMenu> {
   /// Менеджер источников данных (singleton).
   final BleDataManager _dataManager = BleDataManager();
+
   /// Последний известный статус подключения.
   late ConnectionStatus _connectionStatus = ConnectionStatus.disconnected;
+
   /// Идёт переподключение (спиннер на кнопке).
   bool _isReconnecting = false;
 

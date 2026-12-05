@@ -9,11 +9,14 @@ import 'database_helper.dart';
 /// Реальный BLE-источник данных
 class BleRealDataSource implements BleDataSource {
   final BleProvider bleProvider = BleProvider();
+
   /// CMD-характеристика: сюда пишем команды прибору
   /// (находится в _discoverCharacteristics после подключения).
   BluetoothCharacteristic? _commandCharacteristic;
+
   /// Подписка на уведомления DATA-характеристики прибора.
   StreamSubscription<List<int>>? _notificationSubscription;
+
   /// Широковещательный поток разобранных JSON-пакетов для экранов.
   StreamController<Map<String, dynamic>>? _controller;
 

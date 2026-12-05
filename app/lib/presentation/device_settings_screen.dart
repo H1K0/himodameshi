@@ -19,10 +19,13 @@ class DeviceSettingsScreen extends StatefulWidget {
 class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
   /// Менеджер источников (singleton).
   final BleDataManager _dataManager = BleDataManager();
+
   /// Последний известный статус BLE.
   ConnectionStatus _connectionStatus = ConnectionStatus.disconnected;
+
   /// Работает ли источник в mock-режиме.
   bool _isMockMode = true;
+
   /// Идёт переподключение.
   bool _isReconnecting = false;
 
