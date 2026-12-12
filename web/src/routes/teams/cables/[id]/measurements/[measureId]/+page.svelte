@@ -91,10 +91,12 @@
 </script>
 
 <div class="measure-page">
-  <h2 class="page-title">Кабели команды “{teamName}”</h2>
+  {#if !isLoading}
+    <h2 class="page-title">Кабели команды “{teamName}”</h2>
+  {/if}
 
   {#if isLoading}
-    <p style="color: #fff;">Загрузка данных...</p>
+    <div style="height: 50vh;"></div> 
   {:else if errorMessage}
     <p style="color: #ff4444;">{errorMessage}</p>
   {:else if test && cable}

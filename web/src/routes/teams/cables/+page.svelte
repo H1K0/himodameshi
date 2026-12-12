@@ -69,10 +69,12 @@
 </script>
 
 <div class="cables-page">
-  <h2 class="page-title">Кабели команды “{teamName}”</h2>
+  {#if !isLoading}
+    <h2 class="page-title">Кабели команды “{teamName}”</h2>
+  {/if}
 
   {#if isLoading}
-    <p style="color: #fff;">Загрузка кабелей...</p>
+    <div style="height: 50vh;"></div> 
   {:else if errorMessage}
     <p style="color: #ff4444;">{errorMessage}</p>
   {:else if cables.length === 0}
