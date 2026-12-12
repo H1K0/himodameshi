@@ -37,6 +37,8 @@ class MockTestDataGenerator {
     return {'conductors': conductors, 'status': overallStatus};
   }
 
+  /// Имена проводников по разъёму: XLR — pin1..pin3, TRS — tip/ring/sleeve,
+  /// TS — tip/sleeve.
   static List<String> _getConductorNames(CableType type) {
     switch (type) {
       case CableType.xlr:
@@ -71,6 +73,8 @@ class MockTestDataGenerator {
     }
   }
 
+  /// Общий статус целостности: open/short → fail, иначе warning → warning,
+  /// иначе ok.
   static String _getOverallContinuityStatus(
     List<Map<String, dynamic>> conductors,
   ) {

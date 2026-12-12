@@ -19,6 +19,7 @@ class BleMockDataSource implements BleDataSource {
 
   BleMockDataSource({required this.sequenceName});
 
+  /// Лениво создаёт поток и запускает воспроизведение mock-последовательности.
   @override
   Stream<Map<String, dynamic>> get dataStream {
     if (_controller == null) {
@@ -28,6 +29,8 @@ class BleMockDataSource implements BleDataSource {
     return _controller!.stream;
   }
 
+  /// Читает mock/ble_mock_packets.json и выдаёт пакеты выбранной
+  /// последовательности с интервалом 0.5 с, в конце — пакет type: finished.
   void _startMockStream() async {
     if (_isActive) return;
     _isActive = true;
@@ -67,6 +70,7 @@ class BleMockDataSource implements BleDataSource {
   // НОВЫЕ МЕТОДЫ для работы с данными кабелей
   // --------------------------------------------------------------------------
 
+  /// Все кабели из mock-JSON (Health Score считается на лету), с кэшем.
   @override
   Future<List<Map<String, dynamic>>> getAllCables() async {
     // Возвращаем из кэша, если уже загружены
@@ -86,6 +90,8 @@ class BleMockDataSource implements BleDataSource {
     }
   }
 
+  /// Статистика по mock-кабелям: excellent ≥80, ok ≥50, fail — ниже
+  /// или катастрофа (open/short).
   @override
   Future<Map<String, dynamic>> getCollectionStatistics() async {
     if (_cachedStatistics != null) return _cachedStatistics!;
@@ -120,6 +126,7 @@ class BleMockDataSource implements BleDataSource {
     return _cachedStatistics!;
   }
 
+  /// Последние тесты из mock-JSON, сортировка по ts от новых к старым.
   @override
   Future<List<Map<String, dynamic>>> getRecentTests({int limit = 6}) async {
     if (_cachedRecentTests != null) return _cachedRecentTests!;
@@ -349,27 +356,28 @@ class BleMockDataSource implements BleDataSource {
     }
   }
 
+  /// Первый символ строки — в верхний регистр.
   String _capitalize(String str) {
     if (str.isEmpty) return str;
     return str[0].toUpperCase() + str.substring(1);
   }
 
+  /// Число проверок для mock-карточки: псевдослучайное
+  /// (в реальном режиме берётся из БД).
   int _calculateChecksCount(
     String cableId,
     Map<String, dynamic> continuityData,
   ) {
-    // В mock-режиме возвращаем случайное число (или можно парсить из истории)
-    // Для реального режима это будет из БД
     return DateTime.now().millisecondsSinceEpoch % 10 + 1;
   }
 
+  /// Максимальный ts среди всех результатов кабеля → «ДД/ММ/ГГГГ».
   String _getLastCheckDate(
     String cableId,
     Map<String, dynamic> continuityData,
     Map<String, dynamic> cmrrResults,
     Map<String, dynamic> freqResults,
   ) {
-    // Ищем максимальный ts среди всех результатов для этого кабеля
     int maxTs = continuityData['ts'] ?? 0;
 
     if (cmrrResults.containsKey(cableId)) {
@@ -392,15 +400,18 @@ class BleMockDataSource implements BleDataSource {
   // СУЩЕСТВУЮЩИЕ МЕТОДЫ (без изменений)
   // --------------------------------------------------------------------------
 
+  /// Mock: команда логируется, всегда успех.
   @override
   Future<bool> sendCommand(Map<String, dynamic> command) async {
     debugPrint('[MOCK] Sending command: $command');
     return true;
   }
 
+  /// Mock-источник всегда «подключён».
   @override
   bool get isConnected => true;
 
+  /// Останавливает воспроизведение последовательности и закрывает поток.
   @override
   Future<void> disconnect() async {
     _isActive = false;
@@ -408,6 +419,7 @@ class BleMockDataSource implements BleDataSource {
     _controller = null;
   }
 
+  /// Полная очистка mock-источника.
   @override
   void dispose() {
     _isActive = false;
