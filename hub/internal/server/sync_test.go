@@ -58,6 +58,7 @@ func newTest(id, cableID uuid.UUID, minute int) map[string]any {
 	}
 }
 
+// pushBody оставляет обязательные секции запроса массивами даже при отсутствии объектов.
 func pushBody(cables, updates, tests []map[string]any) map[string]any {
 	none := []map[string]any{}
 	if cables == nil {

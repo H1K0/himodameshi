@@ -24,6 +24,7 @@ VALUES (@id, @team_id, @name, @cable_type, @color, @note, @created_by, @created_
 ON CONFLICT (id) DO NOTHING;
 
 -- name: InsertTest :execrows
+-- Ноль затронутых строк означает, что тест с таким ID вставили в другой команде одновременно.
 INSERT INTO tests (id, cable_id, author_id, measured_at, device_id, pv, app_version, rules_version,
                    firmware_version, health_score, health_incomplete, note, results, payload_hash, change_seq)
 VALUES (@id, @cable_id, @author_id, @measured_at, @device_id, @pv, @app_version, @rules_version,
@@ -31,7 +32,8 @@ VALUES (@id, @cable_id, @author_id, @measured_at, @device_id, @pv, @app_version,
 ON CONFLICT (id) DO NOTHING;
 
 -- name: ListSyncCables :many
--- Изменённые отслеживаемые кабели страницы загрузки; столбцы те же, что в GetCableDetails.
+-- Изменённые отслеживаемые кабели между предыдущим и новым курсором.
+-- Столбцы те же, что в GetCableDetails.
 SELECT sqlc.embed(c),
        creator.nickname AS creator_nickname, creator.deleted_at AS creator_deleted_at,
        assignee.nickname AS assignee_nickname, assignee.deleted_at AS assignee_deleted_at,
@@ -69,7 +71,8 @@ ORDER BY t.change_seq, t.id
 LIMIT @page_limit::bigint;
 
 -- name: ListMissingCables :many
--- Отслеживаемые кабели, которых в команде больше нет: удалены или не из этой команды.
+-- Удаления определяются по присланным ID и текущим строкам команды (sync.md, раздел 5.5).
+-- В список попадают также ID чужих кабелей. Архивные остаются в команде.
 SELECT u.id::uuid AS id
 FROM unnest(@ids::uuid[]) AS u(id)
 WHERE NOT EXISTS (SELECT 1 FROM cables c WHERE c.id = u.id AND c.team_id = @team_id)

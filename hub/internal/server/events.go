@@ -12,7 +12,8 @@ import (
 
 const eventFilterMaxLen = 100
 
-// ListEvents отдаёт журнал действий команды, сначала новые.
+// ListEvents отдаёт участнику страницу журнала команды. Сначала идут новые события,
+// при равном времени порядок определяется по убыванию ID.
 func (s *Server) ListEvents(ctx context.Context, request api.ListEventsRequestObject) (api.ListEventsResponseObject, error) {
 	params := request.Params
 	_, limit, offset, fields := pageParams(nil, params.Limit, params.Offset)
@@ -59,6 +60,7 @@ func (s *Server) ListEvents(ctx context.Context, request api.ListEventsRequestOb
 	return api.ListEvents200JSONResponse{Items: items, Total: int(total)}, nil
 }
 
+// toAPIEvent декодирует детали события из JSON и скрывает ник обезличенного пользователя.
 func toAPIEvent(row store.ListEventsRow) (api.AuditEvent, error) {
 	e := row.AuditEvent
 	result := api.AuditEvent{

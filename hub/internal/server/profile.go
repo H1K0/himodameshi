@@ -36,7 +36,8 @@ func (s *Server) UpdateMe(ctx context.Context, request api.UpdateMeRequestObject
 	return api.UpdateMe200JSONResponse(toAPIUser(user)), nil
 }
 
-// DeleteMe обезличивает учётную запись.
+// DeleteMe обезличивает учётную запись, убирает членство в командах и удаляет сеансы.
+// Сначала нужно передать владение действующими командами, в которых есть другие участники.
 func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api.DeleteMeResponseObject, error) {
 	session := sessionFrom(ctx)
 	userID := session.user.ID
@@ -52,7 +53,7 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 			return errOwnerWithMembers
 		}
 
-		// Остальные команды, которыми он владеет, без владельца не нужны никому.
+		// Оставшиеся во владении пользователя команды удаляются вместе со связанными данными.
 		if err := q.DeleteOwnedTeams(ctx, userID); err != nil {
 			return err
 		}
@@ -80,8 +81,8 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 }
 
 // dropMember убирает участника из команды и сбрасывает его как ответственного
-// (data-model.md, раздел 3.2). Вызывается внутри транзакции; actorID и event — для журнала:
-// участник вышел сам или его исключил владелец.
+// (data-model.md, раздел 3.2). Вызывается внутри транзакции. actorID и event различают
+// самостоятельный выход и исключение владельцем в журнале.
 func dropMember(ctx context.Context, q *store.Queries, teamID, userID, actorID uuid.UUID, event string) error {
 	cableIDs, err := q.ListAssignedCableIDs(ctx, store.ListAssignedCableIDsParams{TeamID: teamID, UserID: &userID})
 	if err != nil {
@@ -89,6 +90,7 @@ func dropMember(ctx context.Context, q *store.Queries, teamID, userID, actorID u
 	}
 
 	if len(cableIDs) > 0 {
+		// Резервируем последовательные номера одним запросом, чтобы pull увидел каждый кабель.
 		n := int64(len(cableIDs))
 		last, err := q.AdvanceChangeSeq(ctx, store.AdvanceChangeSeqParams{ID: teamID, N: n})
 		if err != nil {
@@ -170,7 +172,8 @@ func (s *Server) ChangePassword(ctx context.Context, request api.ChangePasswordR
 	return api.ChangePassword204Response{}, nil
 }
 
-// LinkTelegram привязывает Telegram к учётной записи.
+// LinkTelegram проверяет подпись виджета и привязывает Telegram к текущей учётной записи.
+// Один Telegram ID может принадлежать только одной учётной записи Hub.
 func (s *Server) LinkTelegram(ctx context.Context, request api.LinkTelegramRequestObject) (api.LinkTelegramResponseObject, error) {
 	if err := s.checkTelegram(ctx, request.Body); err != nil {
 		return nil, err

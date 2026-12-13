@@ -1,3 +1,4 @@
+# sqlc проверяет запросы по миграциям PostgreSQL и генерирует пакет store (ADR-015).
 version: "2"
 sql:
   - engine: postgresql
@@ -8,6 +9,7 @@ sql:
         package: store
         out: internal/store
         sql_package: pgx/v5
+        # Указатели сохраняют различие между NULL и нулевым значением Go.
         emit_pointers_for_null_types: true
         overrides:
           - db_type: uuid

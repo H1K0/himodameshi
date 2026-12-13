@@ -1,11 +1,13 @@
+# Генерация типов и обработчиков Gin из contracts/openapi.yaml (ADR-015).
 package: api
 output: api.gen.go
 generate:
   models: true
   gin-server: true
+  # Типизированная обёртка передаёт структуру запроса методу Server и записывает его ответ.
   strict-server: true
 output-options:
-  # Генерируются только реализованные разделы контракта; новый раздел добавляется сюда
+  # Список разделов контракта, для которых Hub реализует обработчики.
   include-tags:
     - auth
     - profile

@@ -64,6 +64,8 @@ class FreqResponseStats {
   }
 }
 
+/// Итоговые метрики АЧХ для карточек UI: полоса −3 дБ, спад на 20 кГц
+/// и неравномерность в аудиодиапазоне.
 class FreqMetrics {
   final String bandwidth3db; // Например, "22.4" или "> 40"
   final String valueAt20khz; // Например, "-2.1"
@@ -75,6 +77,7 @@ class FreqMetrics {
     required this.unevenness,
   });
 
+  /// Считает метрики по 30 точкам АЧХ; нет данных — прочерки «—».
   factory FreqMetrics.fromValues(List<double>? values) {
     if (values == null || values.length < 30) {
       return const FreqMetrics(

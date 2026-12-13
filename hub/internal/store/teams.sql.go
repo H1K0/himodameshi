@@ -53,6 +53,7 @@ type AdvanceChangeSeqParams struct {
 	ID uuid.UUID
 }
 
+// Резервирует диапазон номеров изменений команды и возвращает его последний номер.
 func (q *Queries) AdvanceChangeSeq(ctx context.Context, arg AdvanceChangeSeqParams) (int64, error) {
 	row := q.db.QueryRow(ctx, advanceChangeSeq, arg.N, arg.ID)
 	var change_seq int64
@@ -146,6 +147,7 @@ WHERE id IN (
 )
 `
 
+// Окончательное удаление при обезличивании владельца после проверки CountOwnedTeamsWithMembers.
 func (q *Queries) DeleteOwnedTeams(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteOwnedTeams, userID)
 	return err
@@ -161,6 +163,7 @@ type GetMemberRoleParams struct {
 	UserID uuid.UUID
 }
 
+// Роль в составе команды, включая удалённую. Это позволяет проверить владельца при восстановлении.
 func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (string, error) {
 	row := q.db.QueryRow(ctx, getMemberRole, arg.TeamID, arg.UserID)
 	var role string
@@ -246,6 +249,7 @@ type ListAssignedCableIDsParams struct {
 	UserID *uuid.UUID
 }
 
+// Блокирует кабели уходящего участника для снятия ответственного в той же транзакции.
 func (q *Queries) ListAssignedCableIDs(ctx context.Context, arg ListAssignedCableIDsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listAssignedCableIDs, arg.TeamID, arg.UserID)
 	if err != nil {
@@ -286,6 +290,7 @@ type ListDeletedOwnedTeamsRow struct {
 	MemberCount int64
 }
 
+// Список для восстановления доступен владельцу в пределах срока, заданного обработчиком.
 func (q *Queries) ListDeletedOwnedTeams(ctx context.Context, arg ListDeletedOwnedTeamsParams) ([]ListDeletedOwnedTeamsRow, error) {
 	rows, err := q.db.Query(ctx, listDeletedOwnedTeams, arg.UserID, arg.DeletedAfter)
 	if err != nil {
@@ -323,7 +328,8 @@ WHERE user_id = $1
 ORDER BY team_id
 `
 
-// Порядок по ID: строки teams блокируются в одном порядке (data-model.md, раздел 5.3).
+// При удалении профиля снятие ответственных продвигает счётчики команд в порядке ID.
+// Это согласуется с порядком блокировки пакетов выгрузки (data-model.md, раздел 5.3).
 func (q *Queries) ListMemberTeamIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listMemberTeamIDs, userID)
 	if err != nil {
@@ -520,6 +526,7 @@ type UpdateTeamParams struct {
 	ID          uuid.UUID
 }
 
+// NULL оставляет прежнее значение поля. Пустая строка очищает описание.
 func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) error {
 	_, err := q.db.Exec(ctx, updateTeam, arg.Name, arg.Description, arg.ID)
 	return err

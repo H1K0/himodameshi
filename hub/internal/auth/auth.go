@@ -31,7 +31,8 @@ const telegramMaxAge = 24 * time.Hour
 
 var b64 = base64.RawStdEncoding
 
-// HashPassword возвращает хеш пароля в формате PHC.
+// HashPassword хеширует пароль через Argon2id со случайной солью.
+// Формат PHC хранит соль и параметры вместе с хешем, чтобы их можно было прочитать при входе.
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, argonSaltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -42,7 +43,7 @@ func HashPassword(password string) (string, error) {
 		argon2.Version, argonMemory, argonTime, argonThreads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
-// VerifyPassword сравнивает пароль с хешем; параметры берутся из самого хеша.
+// VerifyPassword читает параметры PHC и сравнивает хеши за постоянное время.
 func VerifyPassword(hash, password string) (bool, error) {
 	parts := strings.Split(hash, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {
@@ -65,7 +66,7 @@ func VerifyPassword(hash, password string) (bool, error) {
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
-// NewToken возвращает новый токен сеанса: 32 случайных байта в base64url.
+// NewToken возвращает 32 случайных байта в base64url для сеанса или ссылки-приглашения.
 func NewToken() (string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -74,15 +75,15 @@ func NewToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-// HashToken возвращает SHA-256 токена — в таком виде он хранится в БД.
+// HashToken возвращает SHA-256 токена для сохранения и поиска в БД.
 func HashToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
 }
 
 // VerifyTelegram проверяет подпись данных Login Widget и свежесть auth_date.
-// fields — все поля виджета, кроме hash. Без токена бота подпись считается неверной:
-// ключ от пустого токена известен всем.
+// fields содержит подписываемые поля виджета, кроме самого hash.
+// Проверка требует токен бота, поскольку ключ от пустого токена известен всем.
 func VerifyTelegram(botToken string, fields map[string]string, hash string, authDate, now time.Time) bool {
 	if botToken == "" || now.Sub(authDate) > telegramMaxAge {
 		return false
@@ -92,6 +93,7 @@ func VerifyTelegram(botToken string, fields map[string]string, hash string, auth
 		return false
 	}
 
+	// Строка подписи состоит из отсортированных строк вида key=value.
 	lines := make([]string, 0, len(fields))
 	for k, v := range fields {
 		lines = append(lines, k+"="+v)

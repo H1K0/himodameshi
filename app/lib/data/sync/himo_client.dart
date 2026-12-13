@@ -40,6 +40,8 @@ class HimoClient {
   /// login/register/load/clear.
   void setToken(String? token) => _token = token;
 
+  /// Dio-сервер и сгенерированные API-клиенты himo_api (auth/sync/teams/
+  /// cables) — создаются в init() поверх одного Dio с перехватчиком.
   late final Server _server;
   late final AuthApi authApi;
   late final SyncApi syncApi;
@@ -62,6 +64,8 @@ class HimoClient {
     _initialized = true;
   }
 
+  /// Навешивает перехватчик Dio: на каждый запрос добавляет заголовки
+  /// Authorization: Bearer <токен> и X-App-Version.
   void _installAuthInterceptor() {
     // server.dio — публичный геттер сгенерированного Server: создаёт Dio один
     // раз и конфигурирует baseUrl через ServerConfig.configureDio.

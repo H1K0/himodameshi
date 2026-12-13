@@ -42,7 +42,8 @@ type testEnv struct {
 	handler http.Handler
 }
 
-// newEnv поднимает сервер на настоящем PostgreSQL из TEST_DATABASE_URL с пустыми таблицами.
+// newEnv создаёт HTTP-обработчик с настоящим PostgreSQL из TEST_DATABASE_URL.
+// Миграции выполняются один раз, а данные БД очищаются перед каждым тестом.
 func newEnv(t *testing.T, change ...func(*config.Config)) *testEnv {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -134,6 +135,8 @@ func header(name, value string) requestOption {
 	return func(r *http.Request) { r.Header.Set(name, value) }
 }
 
+// do выполняет запрос через тот же обработчик, что и сервер. Строковое тело передаётся
+// как есть, чтобы можно было проверить ошибки разбора JSON.
 func (e *testEnv) do(method, path string, body any, opts ...requestOption) response {
 	e.t.Helper()
 	var reader io.Reader
@@ -207,6 +210,7 @@ func (e *testEnv) webCookie(nickname string) string {
 	return value
 }
 
+// telegramData подписывает тестовый набор полей в формате Telegram Login Widget.
 func telegramData(id int64, authDate time.Time) map[string]any {
 	date := authDate.Unix()
 	check := "auth_date=" + strconv.FormatInt(date, 10) + "\nfirst_name=Vlad\nid=" + strconv.FormatInt(id, 10) + "\nusername=vlad_tg"

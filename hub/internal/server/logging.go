@@ -19,11 +19,12 @@ var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 type requestIDKey struct{}
 
-// requestLogHandler добавляет идентификатор во все записи с контекстом запроса.
+// requestLogHandler связывает записи обработчиков с итоговой записью о запросе.
 type requestLogHandler struct {
 	slog.Handler
 }
 
+// Handle добавляет request_id из контекста и передаёт запись основному обработчику.
 func (h requestLogHandler) Handle(ctx context.Context, record slog.Record) error {
 	if id, ok := ctx.Value(requestIDKey{}).(string); ok {
 		record.AddAttrs(slog.String("request_id", id))
@@ -31,14 +32,18 @@ func (h requestLogHandler) Handle(ctx context.Context, record slog.Record) error
 	return h.Handler.Handle(ctx, record)
 }
 
+// WithAttrs сохраняет поддержку request_id у логгеров с дополнительными атрибутами.
 func (h requestLogHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return requestLogHandler{h.Handler.WithAttrs(attrs)}
 }
 
+// WithGroup сохраняет поддержку request_id при создании группы атрибутов.
 func (h requestLogHandler) WithGroup(name string) slog.Handler {
 	return requestLogHandler{h.Handler.WithGroup(name)}
 }
 
+// logRequest публикует request_id в заголовке и контексте. Итог пишет после выполнения
+// обработчиков, когда известны статус, длительность и пользователь.
 func (s *Server) logRequest(c *gin.Context) {
 	started := time.Now()
 	id := c.GetHeader(requestIDHeader)

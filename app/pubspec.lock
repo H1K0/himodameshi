@@ -267,7 +267,7 @@ packages:
   himo_api:
     dependency: "direct main"
     description:
-      path: "../himo_api"
+      path: "packages/himo_api"
       relative: true
     source: path
     version: "0.1.0"

@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// serveDocs отдаёт страницу справки API. Браузер перепроверяет HTML, чтобы загрузить текущую версию.
 func (s *Server) serveDocs(c *gin.Context) {
 	c.Header("Cache-Control", "no-cache")
 	c.File(filepath.Join(s.cfg.StaticDir, "docs", "index.html"))

@@ -1,4 +1,4 @@
-// Package server реализует HTTP API Himo Hub.
+// Package server реализует контракт HTTP API Himo Hub и при заданном STATIC_DIR раздаёт веб.
 package server
 
 import (
@@ -20,17 +20,21 @@ const defaultPingTimeout = 2 * time.Second
 
 // Pinger проверяет соединение с БД.
 type Pinger interface {
+	// Ping проверяет доступность БД с ограничением времени из контекста.
 	Ping(ctx context.Context) error
 }
 
-// DB — то, что сервер использует от пула соединений.
+// DB — операции пула, нужные Hub для запросов sqlc, транзакций и проверки доступности БД.
 type DB interface {
 	Pinger
 	store.DBTX
+	// Begin открывает транзакцию с настройками по умолчанию для операций записи.
 	Begin(ctx context.Context) (pgx.Tx, error)
+	// BeginTx позволяет pull читать данные и курсор из одного снимка БД.
 	BeginTx(ctx context.Context, txOptions pgx.TxOptions) (pgx.Tx, error)
 }
 
+// Server связывает обработчики из контракта OpenAPI с запросами sqlc и настройками Hub.
 type Server struct {
 	db          DB
 	q           *store.Queries
@@ -39,9 +43,10 @@ type Server struct {
 	log         *slog.Logger
 	pingTimeout time.Duration
 	limiter     *rateLimiter
-	now         func() time.Time
+	now         func() time.Time // Позволяет тестам управлять временем истечения.
 }
 
+// New создаёт сервер с логированием по request_id и ограничителем попыток входа.
 func New(db DB, cfg config.Config, log *slog.Logger) *Server {
 	return &Server{
 		db:          db,
@@ -55,7 +60,8 @@ func New(db DB, cfg config.Config, log *slog.Logger) *Server {
 	}
 }
 
-// Handler возвращает маршруты API.
+// Handler собирает цепочку middleware и регистрирует маршруты из контракта OpenAPI.
+// При заданном STATIC_DIR подключает также веб и страницу документации API.
 func (s *Server) Handler() (http.Handler, error) {
 	r := gin.New()
 	// Обработчики получают *gin.Context как context.Context; без этого он не отменяется с запросом.
@@ -63,8 +69,10 @@ func (s *Server) Handler() (http.Handler, error) {
 	if err := r.SetTrustedProxies(s.cfg.TrustedProxies); err != nil {
 		return nil, err
 	}
+	// Логирование охватывает весь запрос, включая ошибки версии и авторизации.
 	r.Use(s.logRequest, gin.CustomRecoveryWithWriter(nil, s.recoverRequest), s.handleErrors, s.checkAppVersion)
 
+	// Строгий обработчик передаёт методам Server типизированные запросы и записывает их ответы.
 	strict := api.NewStrictHandler(s, []api.StrictMiddlewareFunc{s.limitAuthAttempts})
 	api.RegisterHandlersWithOptions(r, strict, api.GinServerOptions{
 		Middlewares: []api.MiddlewareFunc{s.authenticate},

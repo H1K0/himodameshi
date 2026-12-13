@@ -25,6 +25,7 @@ type GetPreviousValidTestIDParams struct {
 	ID         uuid.UUID
 }
 
+// Пара (measured_at, id) задаёт порядок и при совпадении времени измерения.
 func (q *Queries) GetPreviousValidTestID(ctx context.Context, arg GetPreviousValidTestIDParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getPreviousValidTestID, arg.CableID, arg.MeasuredAt, arg.ID)
 	var id uuid.UUID
@@ -186,7 +187,7 @@ type ListCableTestsRow struct {
 	InsightCreatedAt     *time.Time
 }
 
-// История кабеля с автором, автором пометки и комментарием; столбцы те же, что в GetTestDetails.
+// Полная история кабеля, включая недействительные тесты. Столбцы те же, что в GetTestDetails.
 func (q *Queries) ListCableTests(ctx context.Context, arg ListCableTestsParams) ([]ListCableTestsRow, error) {
 	rows, err := q.db.Query(ctx, listCableTests,
 		arg.CableID,
@@ -255,6 +256,7 @@ type SetTestInvalidationParams struct {
 	ID                 uuid.UUID
 }
 
+// Обновляет только пометку и change_seq. Приложение получает пометку при следующем pull.
 func (q *Queries) SetTestInvalidation(ctx context.Context, arg SetTestInvalidationParams) error {
 	_, err := q.db.Exec(ctx, setTestInvalidation,
 		arg.InvalidatedAt,

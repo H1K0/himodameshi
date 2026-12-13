@@ -1,5 +1,6 @@
 -- name: ListEvents :many
--- Журнал команды, сначала новые; фильтры те же, что в CountEvents.
+-- Журнал команды от новых записей к старым. Фильтры те же, что в CountEvents.
+-- Кабели и тесты могут быть удалены. Их ID берутся из записи события.
 SELECT sqlc.embed(e),
        actor.nickname AS actor_nickname, actor.deleted_at AS actor_deleted_at,
        subject.nickname AS subject_nickname, subject.deleted_at AS subject_deleted_at

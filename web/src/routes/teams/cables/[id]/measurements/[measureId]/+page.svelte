@@ -1,25 +1,38 @@
+<!-- 
+  Страница результатов конкретного измерения (теста) кабеля.
+  Показывает карточку кабеля и детальные результаты:
+  - Целостность (сопротивление проводников)
+  - CMRR (подавление синфазных помех)
+  - АЧХ (график амплитудно-частотной характеристики)
+  - Комментарий ИИ-агента.
+-->
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
 
-  // Получаем ID из URL
+  // --- ПОЛУЧЕНИЕ ID ИЗ URL ---
+  // cableId — из динамического параметра [id] (кабель)
+  // measureId — из динамического параметра [measureId] (конкретное измерение)
+  // teamId — из query-параметра ?teamId=... (команда, чтобы вернуться назад)
   const cableId = $derived(page.params.id);
   const measureId = $derived(page.params.measureId);
   const teamId = $derived(page.url.searchParams.get('teamId'));
 
-  // Состояния
-  let test = $state<any>(null);
-  let cable = $state<any>(null);
-  let teamName = $state('Загрузка...');
-  let isLoading = $state(true);
-  let errorMessage = $state('');
+  // --- СОСТОЯНИЯ СТРАНИЦЫ ---
+  let test = $state<any>(null);         // Данные конкретного теста (измерения)
+  let cable = $state<any>(null);        // Данные кабеля (для верхней карточки)
+  let teamName = $state('Загрузка...'); // Название команды для заголовка
+  let isLoading = $state(true);         // Флаг загрузки
+  let errorMessage = $state('');        // Текст ошибки
 
+  // --- ЗАГРУЗКА ДАННЫХ ---
   async function loadData() {
     if (!measureId || !cableId) return;
 
     try {
-      // 1. Загружаем название команды
+      // 1. Загружаем название команды (для заголовка)
       if (teamId) {
         const teamRes = await fetch(`/api/v1/teams/${teamId}`, { credentials: 'include' });
         if (teamRes.ok) {
@@ -34,7 +47,7 @@
         cable = await cableRes.json();
       }
 
-      // 3. Загружаем данные самого теста
+      // 3. Загружаем данные конкретного измерения (теста;тут получаем данные CMRR, целостности и АЧХ)
       const testRes = await fetch(`/api/v1/tests/${measureId}`, { credentials: 'include' });
       if (testRes.ok) {
         test = await testRes.json();
@@ -47,14 +60,16 @@
       console.error(e);
       errorMessage = 'Сервер недоступен';
     } finally {
-      isLoading = false;
+      isLoading = false; // Выключаем загрузку в любом случае
     }
   }
 
+  // Запускаем загрузку после отрисовки страницы
   onMount(() => {
     loadData();
   });
 
+  // --- ЦВЕТ КАРТОЧКИ ПО HEALTH SCORE ---
   function getCardColor(score: number | null) {
     if (score === null) return 'card-none';
     if (score >= 80) return 'card-green';
@@ -62,7 +77,7 @@
     return 'card-red';
   }
 
-  // Функция для перевода статусов на русский
+  // --- ПЕРЕВОД СТАТУСОВ НА РУССКИЙ ---
   function translateStatus(status: string) {
     if (status === 'ok') return 'Норма';
     if (status === 'warning') return 'Внимание';
@@ -73,32 +88,50 @@
     return status;
   }
 
-  // Функция для генерации SVG-пути для графика АЧХ
+  // --- ГЕНЕРАЦИЯ SVG-ПУТИ ДЛЯ ГРАФИКА АЧХ ---
+  // Превращает массив чисел (отклонения в дБ) в строку SVG-пути,
+  // которую браузер отрисует как линию на графике.
   function generateChartPath(data: any[], width: number, height: number) {
+    // Если данных нет — возвращаем пустую строку (график не рисуется)
     if (!data || data.length === 0) return '';
     
+    // Приводим все значения к числам (на случай, если API вернул строки)
     const numericData = data.map(Number);
+    
+    // Находим минимум и максимум, чтобы растянуть график на всю высоту
     const min = Math.min(...numericData);
     const max = Math.max(...numericData);
-    const range = max - min || 1;
+    const range = max - min || 1; // Защита от деления на ноль, если все значения одинаковые
 
+    // Проходимся по каждой точке и превращаем её в координаты X и Y
     return numericData.map((val, i) => {
+      // X: равномерно распределяем точки по ширине графика
       const x = (i / (numericData.length - 1)) * width;
+      
+      // Y: инвертируем значение, так как в SVG ось Y идет сверху вниз.
+      // Максимум должен быть вверху, минимум — внизу.
       const y = height - ((val - min) / range) * (height - 20) - 10; 
+      
+      // M — первая точка (начало пути), L — все остальные (линия до точки)
       return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    }).join(' ');
+    }).join(' '); // Склеиваем все команды в одну строку через пробел
   }
 </script>
 
 <div class="measure-page">
-  <h2 class="page-title">Кабели команды “{teamName}”</h2>
+  <!-- Заголовок: показываем только после загрузки -->
+  {#if !isLoading}
+    <h2 class="page-title">Кабели команды “{teamName}”</h2>
+  {/if}
 
   {#if isLoading}
-    <p style="color: #fff;">Загрузка данных...</p>
+    <!-- Пока грузим — пустое место -->
+    <div style="height: 50vh;"></div> 
   {:else if errorMessage}
+    <!-- Ошибка загрузки -->
     <p style="color: #ff4444;">{errorMessage}</p>
   {:else if test && cable}
-    <!-- Верхняя карточка кабеля -->
+    <!-- ==================== ВЕРХНЯЯ КАРТОЧКА КАБЕЛЯ ==================== -->
     <div class="cable-card {getCardColor(cable.health_score)}">
       <div class="card-header">
         <h1 class="cable-name">{cable.name}</h1>
@@ -121,12 +154,13 @@
 
     <h3 class="section-title">Результаты измерения (тесты)</h3>
 
+    <!-- ==================== БЛОК РЕЗУЛЬТАТОВ ==================== -->
     <div class="results-layout">
       
-      <!-- Левая колонка: Результаты тестов -->
+      <!-- Левая колонка: Целостность, CMRR, АЧХ -->
       <div class="tests-column">
         
-        <!-- Блок Целостности -->
+        <!-- Блок Целостности (сопротивление проводников) -->
         {#if test.results?.continuity}
           <div class="test-block">
             <div class="test-header-row">
@@ -144,7 +178,7 @@
           </div>
         {/if}
 
-        <!-- Блок CMRR -->
+        <!-- Блок CMRR (подавление синфазных помех) -->
         {#if test.results?.cmrr}
           <div class="test-block cmrr-block">
             <div class="test-header-row">
@@ -155,7 +189,7 @@
           </div>
         {/if}
 
-        <!-- Блок АЧХ (График) -->
+        <!-- Блок АЧХ (график) -->
         {#if test.results?.freq_response && test.results.freq_response.v}
           <div class="test-block">
             <div class="test-header-row">
@@ -163,15 +197,15 @@
               <span class="status-badge">({translateStatus(test.results.freq_response.status)})</span>
             </div>
             
-            <!-- SVG-график -->
+            <!-- SVG-график: строим линию по точкам из массива v -->
             <div class="chart-container">
               <svg viewBox="0 0 300 100" width="100%" height="100%" preserveAspectRatio="none">
-                <!-- Сетка -->
+                <!-- Горизонтальная сетка -->
                 <line x1="0" y1="10" x2="300" y2="10" stroke="#333" stroke-width="1" />
                 <line x1="0" y1="50" x2="300" y2="50" stroke="#333" stroke-width="1" />
                 <line x1="0" y1="90" x2="300" y2="90" stroke="#333" stroke-width="1" />
                 
-                <!-- Линия графика -->
+                <!-- Линия графика (генерируется функцией) -->
                 <path 
                   d={generateChartPath(test.results.freq_response.v, 300, 100)} 
                   fill="none" 
@@ -182,7 +216,7 @@
               </svg>
             </div>
             
-            <!-- Подписи осей -->
+            <!-- Подписи по частотам -->
             <div class="chart-labels">
               <span>10 Гц</span>
               <span>1 кГц</span>
@@ -208,16 +242,18 @@
     <p class="error-msg">Данные не найдены</p>
   {/if}
 
-  <!-- Кнопка назад -->
+  <!-- Кнопка назад к деталям кабеля -->
   <a href="/teams/cables/{cableId}?teamId={teamId}" class="back-btn">
     Назад к кабелю
   </a>
 </div>
 
 <style>
+  /* --- Общий контейнер страницы --- */
   .measure-page { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; padding: 40px; box-sizing: border-box; overflow-y: auto; }
   .page-title { color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 40px 0; text-align: center; }
 
+  /* --- Верхняя карточка кабеля --- */
   .cable-card { width: 100%; max-width: 900px; border-radius: 20px; padding: 30px 40px; display: flex; flex-direction: column; color: #111; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2); margin-bottom: 40px; box-sizing: border-box; }
   .card-green { background-color: #c8f2c8; }
   .card-yellow { background-color: #faed9e; }
@@ -233,11 +269,14 @@
   .detail-label { color: rgba(0, 0, 0, 0.6); }
   .detail-value { font-weight: 600; color: #111; }
 
+  /* --- Заголовок секции результатов --- */
   .section-title { color: #fff; font-size: 22px; font-weight: 600; margin: 0 0 30px 0; text-align: center; }
   
+  /* --- Сетка результатов (левая/правая колонка) --- */
   .results-layout { display: flex; gap: 30px; width: 100%; max-width: 900px; align-items: flex-start; }
   .tests-column { flex: 1; display: flex; flex-direction: column; gap: 20px; }
   
+  /* --- Блок теста (Целостность, CMRR, АЧХ) --- */
   .test-block { background-color: #1a1a1a; border: 1px solid #333; border-radius: 16px; padding: 20px 24px; }
   .test-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
   .test-title { color: #fff; font-size: 16px; font-weight: 700; margin: 0; }
@@ -250,16 +289,20 @@
   .cmrr-block { display: flex; flex-direction: column; }
   .cmrr-value { color: #fff; font-weight: 600; font-size: 15px; }
 
+  /* --- График АЧХ --- */
   .chart-container { width: 100%; height: 100px; background-color: #111; border-radius: 8px; padding: 5px; box-sizing: border-box; margin-bottom: 8px; }
   .chart-labels { display: flex; justify-content: space-between; font-size: 11px; color: #777; }
   
+  /* --- Правая колонка: комментарий ИИ --- */
   .comment-column { flex: 1; height: 100%; }
   .comment-box { background-color: #1a1a1a; border: 1px solid #333; border-radius: 16px; padding: 24px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; color: #fff; }
   .comment-title { font-size: 16px; font-weight: 700; margin: 0 0 16px 0; }
   .comment-text { font-size: 15px; line-height: 1.5; margin: 0; color: #aaa; }
 
+  /* --- Кнопка назад --- */
   .back-btn { display: flex; justify-content: center; align-items: center; width: 100%; max-width: 320px; margin: 40px auto 20px auto; padding: 16px 20px; background-color: #1a1a1a; color: #ffffff; border: 1px solid #333; border-radius: 45px; font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer; transition: all 0.2s ease; box-sizing: border-box; }
   .back-btn:hover { border-color: #ff7a00; color: #ff7a00; box-shadow: 0 0 15px rgba(255, 122, 0, 0.15); }
 
+  
   .error-msg { color: #ff4444; font-size: 18px; }
 </style>

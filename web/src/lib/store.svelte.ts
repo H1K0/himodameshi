@@ -1,38 +1,34 @@
+/**
+ * Глобальное хранилище (Store) приложения.
+ * Содержит реактивные данные, доступные на всех страницах.
+ */
+
 import { browser } from '$app/environment';
 
-// Загружаем профиль
+// Загружаем сохраненный профиль из localStorage (только в браузере)
 const savedProfile = browser ? localStorage.getItem('himo_profile') : null;
+
+/**
+ * Профиль текущего пользователя.
+ * Если сохраненного профиля нет, создаем пустой.
+ */
 export const userProfile = $state(
   savedProfile ? JSON.parse(savedProfile) : {
-    firstName: 'Иван',
-    lastName: 'Якушенко',
-    username: 'yakshnkoooo',
-    isTelegramLinked: false
+    username: '',           // Логин с сервера
+    isTelegramLinked: false // Статус привязки Telegram
   }
 );
 
-// Загружаем команды
-const savedTeams = browser ? localStorage.getItem('my_teams') : null;
-export const teamsData = $state(
-  savedTeams ? JSON.parse(savedTeams) : [
-    { 
-      id: 1, 
-      name: 'Ваша базовая команда', 
-      members: 'Вы', 
-      isBase: true, 
-      invited: [] as string[] 
-    }
-  ]
-);
+/**
+ * Массив команд (пока не используется, так как команды грузятся с API).
+ */
+export const teamsData = $state([]);
 
-// Сохраняем при изменениях
+// Автоматически сохраняем профиль в localStorage при его изменении
 if (browser) {
   $effect.root(() => {
     $effect(() => {
       localStorage.setItem('himo_profile', JSON.stringify(userProfile));
-    });
-    $effect(() => {
-      localStorage.setItem('my_teams', JSON.stringify(teamsData));
     });
   });
 }

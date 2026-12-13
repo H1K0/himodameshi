@@ -35,6 +35,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hub ./cmd/hub
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/hub /hub
 COPY --from=web /web/build /web
+# Страница /docs загружает Scalar и контракт как локальные файлы Hub.
 COPY --from=api-docs /docs/standalone.js /web/docs/scalar.js
 COPY contracts/openapi.yaml /web/openapi.yaml
 ENV STATIC_DIR=/web

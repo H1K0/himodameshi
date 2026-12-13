@@ -4,6 +4,7 @@ VALUES (@id, @nickname, @password_hash)
 RETURNING *;
 
 -- name: GetUserByNickname :one
+-- Поиск совпадает с условием регистронезависимого индекса users_nickname_uq.
 SELECT * FROM users
 WHERE lower(nickname) = lower(@nickname) AND deleted_at IS NULL;
 
@@ -30,6 +31,7 @@ UPDATE users SET telegram_id = NULL, telegram_username = NULL
 WHERE id = @id;
 
 -- name: AnonymizeUser :exec
+-- Убирает способы входа, сохраняя ID для ссылок на автора тестов и событий.
 UPDATE users
 SET deleted_at = now(), password_hash = NULL, telegram_id = NULL, telegram_username = NULL
 WHERE id = @id;

@@ -197,10 +197,9 @@ func (s *Server) GetInvitationByToken(ctx context.Context, request api.GetInvita
 	}, nil
 }
 
-// AcceptInvitation вступает в команду по одноразовой ссылке. В одной транзакции под
-// блокировкой приглашения проверяется его пригодность, лимит участников и отсутствие
-// членства, затем добавляется участник и помечается использование. Приглашение одноразовое:
-// второй запрос по тому же токену видит used_by и отклоняется.
+// AcceptInvitation добавляет участника и погашает одноразовую ссылку в одной транзакции.
+// Блокировка приглашения защищает от повторного использования ссылки, а блокировка
+// команды позволяет проверить лимит участников при одновременном вступлении по разным ссылкам.
 func (s *Server) AcceptInvitation(ctx context.Context, request api.AcceptInvitationRequestObject) (api.AcceptInvitationResponseObject, error) {
 	userID := sessionFrom(ctx).user.ID
 	tokenHash := auth.HashToken(request.Token)
@@ -216,13 +215,11 @@ func (s *Server) AcceptInvitation(ctx context.Context, request api.AcceptInvitat
 		if err != nil {
 			return err
 		}
-		// Пригодность проверяется под блокировкой, чтобы двое не вступили по одной ссылке.
 		now := s.now()
 		if inv.RevokedAt != nil || inv.UsedBy != nil || !inv.ExpiresAt.After(now) {
 			return errInvitationInvalid
 		}
 
-		// Блокируем команду: состав и лимит согласованы с другими изменениями состава.
 		team, err := q.LockTeam(ctx, inv.TeamID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errInvitationInvalid
@@ -234,7 +231,7 @@ func (s *Server) AcceptInvitation(ctx context.Context, request api.AcceptInvitat
 			return errInvitationInvalid
 		}
 
-		// Уже участник — вступать не нужно.
+		// Попытка действующего участника оставляет ссылку доступной другому пользователю.
 		if _, err := q.GetMemberRole(ctx, store.GetMemberRoleParams{TeamID: team.ID, UserID: userID}); err == nil {
 			return errAlreadyMember
 		} else if !errors.Is(err, pgx.ErrNoRows) {

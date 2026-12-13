@@ -20,8 +20,7 @@ WHERE i.team_id = @team_id
 ORDER BY i.created_at DESC, i.id;
 
 -- name: GetInvitationByID :one
--- Для отзыва: блокирует строку приглашения. Команда не должна быть удалена —
--- отзывать приглашение в удалённую команду нет смысла, и это скрывает существование.
+-- Блокирует приглашение для отзыва и отдаёт deleted_at команды для проверки в обработчике.
 SELECT i.id, i.team_id, t.deleted_at AS team_deleted_at
 FROM invitations i
 JOIN teams t ON t.id = i.team_id
@@ -29,8 +28,7 @@ WHERE i.id = @id
 FOR UPDATE OF i;
 
 -- name: RevokeInvitation :execrows
--- Отзывает только ещё действующее приглашение; число затронутых строк показывает,
--- было ли изменение (для записи в журнал).
+-- Возвращает число затронутых строк, чтобы повторный отзыв дал 204 без новой записи в журнале.
 UPDATE invitations SET revoked_at = now()
 WHERE id = @id AND revoked_at IS NULL;
 
@@ -55,8 +53,7 @@ WHERE i.token_hash = @token_hash
 FOR UPDATE OF i;
 
 -- name: UseInvitation :exec
--- Помечает приглашение использованным вступившим. Условие used_by IS NULL — страховка
--- на случай, если блокировка строки не удержала (другой уровень изоляции, сбой).
+-- ID пользователя и время записываются вместе. Условия сохраняют отметку о первом использовании.
 UPDATE invitations
 SET used_by = @used_by, used_at = now()
 WHERE id = @id AND used_by IS NULL AND used_at IS NULL;

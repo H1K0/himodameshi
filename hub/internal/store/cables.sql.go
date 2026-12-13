@@ -26,7 +26,7 @@ type CanReadCableParams struct {
 	ID     uuid.UUID
 }
 
-// Удалённая команда не видна, как и в GetMemberTeam.
+// Достаточно членства в действующей команде. Архивный кабель остаётся доступен для чтения.
 func (q *Queries) CanReadCable(ctx context.Context, arg CanReadCableParams) (bool, error) {
 	row := q.db.QueryRow(ctx, canReadCable, arg.UserID, arg.ID)
 	var exists bool
@@ -103,6 +103,7 @@ DELETE FROM cables
 WHERE id = $1
 `
 
+// Тесты удаляются каскадом, ссылки в журнале сохраняются.
 func (q *Queries) DeleteCable(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteCable, id)
 	return err
@@ -275,6 +276,8 @@ type ListCablesRow struct {
 }
 
 // Каталог команды: производные значения считаются при запросе (data-model.md, раздел 6).
+// Health Score берётся из последнего действительного теста.
+// Число тестов и время последнего учитывают всю историю.
 // Кабели без значения в поле сортировки идут последними в обоих направлениях.
 func (q *Queries) ListCables(ctx context.Context, arg ListCablesParams) ([]ListCablesRow, error) {
 	rows, err := q.db.Query(ctx, listCables,
@@ -364,6 +367,7 @@ type UpdateCableParams struct {
 	ID         uuid.UUID
 }
 
+// Ожидается проверенная версия под блокировкой команды. Обновляются version и номер для pull.
 func (q *Queries) UpdateCable(ctx context.Context, arg UpdateCableParams) error {
 	_, err := q.db.Exec(ctx, updateCable,
 		arg.Name,

@@ -11,8 +11,8 @@ import (
 	"git.hakoniwa.ru/tech/himodameshi/hub/internal/api"
 )
 
-// problem — ошибка API по RFC 9457. Обработчики возвращают её как обычную ошибку,
-// а ответ формирует handleErrors, поэтому формат один для всех маршрутов.
+// problem несёт статус и машиночитаемый код ошибки по RFC 9457 (ADR-023).
+// В зависимости от кода содержит ошибки полей, время до повтора или актуальный кабель.
 type problem struct {
 	status     int
 	code       string
@@ -22,6 +22,7 @@ type problem struct {
 	cable      *api.Cable
 }
 
+// Error возвращает стабильный код, по которому клиент распознаёт ошибку.
 func (p *problem) Error() string { return p.code }
 
 var (
@@ -61,7 +62,7 @@ func validationError(fields ...api.FieldError) *problem {
 	}
 }
 
-// versionConflict — отказ в правке устаревшей версии кабеля; актуальный кабель уходит в теле ответа.
+// versionConflict прикладывает актуальный кабель, чтобы клиент мог разрешить конфликт (ADR-023).
 func versionConflict(cable api.Cable) *problem {
 	return &problem{status: http.StatusConflict, code: "version_conflict", cable: &cable}
 }
@@ -91,6 +92,7 @@ func writeProblemBody(c *gin.Context, status int, body any) {
 	c.Data(status, "application/problem+json", data)
 }
 
+// writeProblem добавляет Retry-After для ограничения частоты и текущий кабель при конфликте.
 func writeProblem(c *gin.Context, p *problem) {
 	if p.retryAfter > 0 {
 		c.Header("Retry-After", strconv.Itoa(p.retryAfter))

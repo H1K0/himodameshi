@@ -34,6 +34,7 @@ WHERE m.user_id = @user_id AND t.deleted_at IS NULL
 ORDER BY t.is_personal DESC, t.id;
 
 -- name: ListDeletedOwnedTeams :many
+-- Список для восстановления доступен владельцу в пределах срока, заданного обработчиком.
 SELECT sqlc.embed(t), m.role,
        (SELECT count(*) FROM team_members c WHERE c.team_id = t.id) AS member_count
 FROM teams t
@@ -49,10 +50,12 @@ WHERE id = @id
 FOR UPDATE;
 
 -- name: GetMemberRole :one
+-- Роль в составе команды, включая удалённую. Это позволяет проверить владельца при восстановлении.
 SELECT role FROM team_members
 WHERE team_id = @team_id AND user_id = @user_id;
 
 -- name: UpdateTeam :exec
+-- NULL оставляет прежнее значение поля. Пустая строка очищает описание.
 UPDATE teams
 SET name = coalesce(sqlc.narg('name'), name),
     description = coalesce(sqlc.narg('description'), description)
@@ -90,6 +93,7 @@ WHERE own.user_id = @user_id
   );
 
 -- name: DeleteOwnedTeams :exec
+-- Окончательное удаление при обезличивании владельца после проверки CountOwnedTeamsWithMembers.
 DELETE FROM teams
 WHERE id IN (
     SELECT team_id FROM team_members
@@ -97,7 +101,8 @@ WHERE id IN (
 );
 
 -- name: ListMemberTeamIDs :many
--- Порядок по ID: строки teams блокируются в одном порядке (data-model.md, раздел 5.3).
+-- При удалении профиля снятие ответственных продвигает счётчики команд в порядке ID.
+-- Это согласуется с порядком блокировки пакетов выгрузки (data-model.md, раздел 5.3).
 SELECT team_id FROM team_members
 WHERE user_id = @user_id
 ORDER BY team_id;
@@ -107,12 +112,14 @@ DELETE FROM team_members
 WHERE team_id = @team_id AND user_id = @user_id;
 
 -- name: ListAssignedCableIDs :many
+-- Блокирует кабели уходящего участника для снятия ответственного в той же транзакции.
 SELECT id FROM cables
 WHERE team_id = @team_id AND assignee_id = @user_id
 ORDER BY id
 FOR UPDATE;
 
 -- name: AdvanceChangeSeq :one
+-- Резервирует диапазон номеров изменений команды и возвращает его последний номер.
 UPDATE teams SET change_seq = change_seq + @n::bigint
 WHERE id = @id
 RETURNING change_seq;

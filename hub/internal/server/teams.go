@@ -100,7 +100,8 @@ func (s *Server) GetTeam(ctx context.Context, request api.GetTeamRequestObject) 
 	return api.GetTeam200JSONResponse(team), nil
 }
 
-// UpdateTeam меняет название и описание; отсутствующие в запросе поля не меняются.
+// UpdateTeam даёт владельцу обновить название или описание. В журнал идут только изменившиеся поля.
+// Пропущенные поля сохраняют прежние значения.
 func (s *Server) UpdateTeam(ctx context.Context, request api.UpdateTeamRequestObject) (api.UpdateTeamResponseObject, error) {
 	body := request.Body
 	var fields []api.FieldError
@@ -158,7 +159,7 @@ func (s *Server) UpdateTeam(ctx context.Context, request api.UpdateTeamRequestOb
 	return api.UpdateTeam200JSONResponse(team), nil
 }
 
-// DeleteTeam удаляет команду мягко: восстановить её можно в течение 30 суток.
+// DeleteTeam скрывает команду из списков и закрывает доступ. Данные и состав сохраняются для восстановления.
 func (s *Server) DeleteTeam(ctx context.Context, request api.DeleteTeamRequestObject) (api.DeleteTeamResponseObject, error) {
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -178,7 +179,7 @@ func (s *Server) DeleteTeam(ctx context.Context, request api.DeleteTeamRequestOb
 	return api.DeleteTeam204Response{}, nil
 }
 
-// RestoreTeam возвращает удалённую команду.
+// RestoreTeam возвращает владельцу удалённую команду с её прежним составом в течение 30 суток.
 func (s *Server) RestoreTeam(ctx context.Context, request api.RestoreTeamRequestObject) (api.RestoreTeamResponseObject, error) {
 	userID := sessionFrom(ctx).user.ID
 	var result api.Team
@@ -264,7 +265,8 @@ func (s *Server) TransferOwnership(ctx context.Context, request api.TransferOwne
 	return api.TransferOwnership200JSONResponse(result), nil
 }
 
-// LeaveTeam выводит пользователя из команды.
+// LeaveTeam выводит участника из команды и снимает с него ответственность за кабели.
+// Владелец сначала передаёт роль другому участнику.
 func (s *Server) LeaveTeam(ctx context.Context, request api.LeaveTeamRequestObject) (api.LeaveTeamResponseObject, error) {
 	userID := sessionFrom(ctx).user.ID
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -312,7 +314,7 @@ func (s *Server) ListMembers(ctx context.Context, request api.ListMembersRequest
 	return api.ListMembers200JSONResponse{Items: items}, nil
 }
 
-// RemoveMember исключает участника команды.
+// RemoveMember даёт владельцу исключить участника и снять с него ответственность за кабели.
 func (s *Server) RemoveMember(ctx context.Context, request api.RemoveMemberRequestObject) (api.RemoveMemberResponseObject, error) {
 	userID := sessionFrom(ctx).user.ID
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -340,7 +342,8 @@ func (s *Server) RemoveMember(ctx context.Context, request api.RemoveMemberReque
 	return api.RemoveMember204Response{}, nil
 }
 
-// memberTeam отдаёт действующую команду с точки зрения её участника.
+// memberTeam отдаёт действующую команду с ролью запрашивающего пользователя.
+// Один код no_team_access покрывает удалённую команду, отсутствие команды и потерю членства (ADR-023).
 func (s *Server) memberTeam(ctx context.Context, q *store.Queries, teamID, userID uuid.UUID) (api.Team, error) {
 	row, err := q.GetMemberTeam(ctx, store.GetMemberTeamParams{ID: teamID, UserID: userID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -387,6 +390,7 @@ func lockOwnedTeam(ctx context.Context, q *store.Queries, teamID, userID uuid.UU
 	return team, nil
 }
 
+// toAPITeam дополняет запись команды текущими лимитами из конфигурации сервера.
 func (s *Server) toAPITeam(ctx context.Context, team store.Team, role string, memberCount int64) api.Team {
 	result := api.Team{
 		Id:          team.ID,

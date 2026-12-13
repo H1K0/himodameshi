@@ -1,4 +1,4 @@
-// Команда hub запускает сервер Himo Hub; hub healthcheck проверяет запущенный сервер.
+// Команда hub запускает HTTP-сервер Himo Hub. Подкоманда healthcheck проверяет сервер из контейнера.
 package main
 
 import (
@@ -43,6 +43,7 @@ func main() {
 	}
 }
 
+// run готовит БД до запуска HTTP и ждёт сигнал остановки или ошибку сервера.
 func run(log *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -75,6 +76,7 @@ func run(log *slog.Logger) error {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
+	// После сигнала run перестаёт читать канал. Буфер позволяет горутине сервера завершиться.
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("server started", "addr", cfg.Addr)
@@ -87,6 +89,7 @@ func run(log *slog.Logger) error {
 	case <-ctx.Done():
 	}
 
+	// Сигнал уже отменил ctx. Для завершения активных HTTP-запросов нужен отдельный контекст.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -105,6 +108,7 @@ func healthcheck() error {
 	if err != nil {
 		return err
 	}
+	// При прослушивании всех интерфейсов проверка подключается через loopback.
 	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "127.0.0.1"
 	}

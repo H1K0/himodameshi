@@ -73,7 +73,8 @@ type ListEventsRow struct {
 	SubjectDeletedAt *time.Time
 }
 
-// Журнал команды, сначала новые; фильтры те же, что в CountEvents.
+// Журнал команды от новых записей к старым. Фильтры те же, что в CountEvents.
+// Кабели и тесты могут быть удалены. Их ID берутся из записи события.
 func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error) {
 	rows, err := q.db.Query(ctx, listEvents,
 		arg.TeamID,
