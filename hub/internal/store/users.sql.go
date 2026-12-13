@@ -17,6 +17,7 @@ SET deleted_at = now(), password_hash = NULL, telegram_id = NULL, telegram_usern
 WHERE id = $1
 `
 
+// Убирает способы входа, сохраняя ID для ссылок на автора тестов и событий.
 func (q *Queries) AnonymizeUser(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, anonymizeUser, id)
 	return err
@@ -64,6 +65,7 @@ SELECT id, nickname, password_hash, telegram_id, telegram_username, created_at, 
 WHERE lower(nickname) = lower($1) AND deleted_at IS NULL
 `
 
+// Поиск совпадает с условием регистронезависимого индекса users_nickname_uq.
 func (q *Queries) GetUserByNickname(ctx context.Context, nickname string) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByNickname, nickname)
 	var i User

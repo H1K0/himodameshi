@@ -35,7 +35,8 @@ type currentSession struct {
 	viaCookie bool
 }
 
-// authenticate требует сеанс на маршрутах, для которых контракт задаёт security.
+// authenticate проверяет сеанс на защищённых маршрутах контракта и кладёт его в контекст.
+// При запросе с cookie проверяет Origin для меняющих состояние методов (ADR-022).
 func (s *Server) authenticate(c *gin.Context) {
 	if _, secured := c.Get(api.BearerAuthScopes); !secured {
 		return
@@ -77,12 +78,13 @@ func (s *Server) authenticate(c *gin.Context) {
 	c.Set(currentSessionKey, &currentSession{id: row.ID, user: row.User, viaCookie: viaCookie})
 }
 
+// abortWithProblem сразу отвечает ошибкой API и останавливает цепочку Gin.
 func abortWithProblem(c *gin.Context, p *problem) {
 	writeProblem(c, p)
 	c.Abort()
 }
 
-// sessionToken берёт токен из заголовка Authorization, а если его нет — из cookie.
+// sessionToken предпочитает Authorization. К cookie обращается только при пустом заголовке.
 func sessionToken(r *http.Request) (token string, viaCookie bool) {
 	if header := r.Header.Get("Authorization"); header != "" {
 		scheme, value, ok := strings.Cut(header, " ")
@@ -106,6 +108,8 @@ func isMutating(method string) bool {
 	return false
 }
 
+// sessionCookie формирует cookie с ограничениями префикса __Host-.
+// maxAge задаёт срок в секундах. Значение -1 удаляет cookie из браузера.
 func sessionCookie(token string, maxAge int) string {
 	cookie := http.Cookie{
 		Name:     sessionCookieName,
@@ -152,7 +156,7 @@ func versionLess(version, minimum string) bool {
 }
 
 func parseVersion(version string) (parsed [3]int, ok bool) {
-	// Сборка и предрелиз (0.7.0+12, 0.7.0-beta) на сравнение не влияют.
+	// Суффиксы сборки и предрелиза не влияют на проверку. Пропущенные minor и patch остаются нулями.
 	version, _, _ = strings.Cut(version, "+")
 	version, _, _ = strings.Cut(version, "-")
 	parts := strings.Split(version, ".")
@@ -209,6 +213,7 @@ func (l *rateLimiter) allow(key string, now time.Time) (retryAfter int, ok bool)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	// Истёкшие записи удаляются при очередной попытке, поэтому отдельная горутина не нужна.
 	if now.Sub(l.swept) >= l.period {
 		for k, w := range l.attempts {
 			if now.Sub(w.start) >= l.period {

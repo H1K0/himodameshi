@@ -34,13 +34,13 @@ const (
 
 var nicknameRe = regexp.MustCompile(`^[A-Za-z0-9_]{3,32}$`)
 
-// dummyPasswordHash сравнивается при входе с несуществующим ником,
-// чтобы такой отказ по времени не отличался от неверного пароля.
+// dummyPasswordHash позволяет выполнять ту же проверку Argon2id и для незнакомого ника,
+// уменьшая различие во времени ответа (ADR-022).
 var dummyPasswordHash = sync.OnceValues(func() (string, error) {
 	return auth.HashPassword("himo-dummy-password")
 })
 
-// Register создаёт учётную запись, личное пространство и сеанс.
+// Register создаёт учётную запись, личное пространство и первый сеанс в одной транзакции.
 func (s *Server) Register(ctx context.Context, request api.RegisterRequestObject) (api.RegisterResponseObject, error) {
 	body := request.Body
 	var fields []api.FieldError
@@ -93,7 +93,7 @@ func (s *Server) Register(ctx context.Context, request api.RegisterRequestObject
 	return resp, nil
 }
 
-// Login открывает сеанс по нику и паролю.
+// Login открывает сеанс по нику и паролю. Неверный пароль и неизвестный ник дают один код ошибки.
 func (s *Server) Login(ctx context.Context, request api.LoginRequestObject) (api.LoginResponseObject, error) {
 	body := request.Body
 	var fields []api.FieldError
@@ -135,7 +135,7 @@ func (s *Server) Login(ctx context.Context, request api.LoginRequestObject) (api
 	return resp, nil
 }
 
-// LoginTelegram открывает веб-сеанс по данным Telegram Login Widget.
+// LoginTelegram открывает веб-сеанс по подписанным данным уже привязанного Telegram-аккаунта.
 func (s *Server) LoginTelegram(ctx context.Context, request api.LoginTelegramRequestObject) (api.LoginTelegramResponseObject, error) {
 	if err := s.checkTelegram(ctx, request.Body); err != nil {
 		return nil, err
@@ -177,7 +177,8 @@ func (s *Server) LogoutAll(ctx context.Context, _ api.LogoutAllRequestObject) (a
 	return noContentResponse{clearCookie: session.viaCookie}, nil
 }
 
-// openSession создаёт сеанс: для веба токен уходит в cookie, для приложения — в тело ответа.
+// openSession сохраняет хеш токена через переданный набор запросов, в том числе внутри Register.
+// Сам токен возвращается вебу в cookie, приложению в теле ответа.
 func (s *Server) openSession(ctx context.Context, q *store.Queries, user store.User, client api.ClientType, status int) (sessionResponse, error) {
 	token, err := auth.NewToken()
 	if err != nil {
@@ -220,6 +221,7 @@ func (s *Server) checkTelegram(ctx context.Context, data *api.TelegramAuthData) 
 		return validationError(missing...)
 	}
 
+	// Подпись зависит от набора полей, поэтому необязательные значения включаем только при наличии.
 	fields := map[string]string{
 		"id":         strconv.FormatInt(data.Id, 10),
 		"first_name": data.FirstName,
@@ -241,6 +243,7 @@ func (s *Server) checkTelegram(ctx context.Context, data *api.TelegramAuthData) 
 	return nil
 }
 
+// sessionFrom возвращает сеанс, установленный authenticate. На публичных маршрутах это nil.
 func sessionFrom(ctx context.Context) *currentSession {
 	session, _ := ctx.Value(currentSessionKey).(*currentSession)
 	return session
@@ -280,6 +283,7 @@ func appendClientError(fields []api.FieldError, client api.ClientType) []api.Fie
 	return fields
 }
 
+// isUniqueViolation выделяет конфликт конкретного ограничения PostgreSQL для ответа API.
 func isUniqueViolation(err error, constraint string) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == constraint
@@ -311,8 +315,13 @@ func (r sessionResponse) visit(w http.ResponseWriter) error {
 	return json.NewEncoder(w).Encode(r.body)
 }
 
+// VisitRegisterResponse записывает созданный при регистрации сеанс.
 func (r sessionResponse) VisitRegisterResponse(w http.ResponseWriter) error { return r.visit(w) }
-func (r sessionResponse) VisitLoginResponse(w http.ResponseWriter) error    { return r.visit(w) }
+
+// VisitLoginResponse записывает сеанс для клиента, указанного при входе по паролю.
+func (r sessionResponse) VisitLoginResponse(w http.ResponseWriter) error { return r.visit(w) }
+
+// VisitLoginTelegramResponse записывает веб-сеанс после входа через Telegram.
 func (r sessionResponse) VisitLoginTelegramResponse(w http.ResponseWriter) error {
 	return r.visit(w)
 }
@@ -330,6 +339,11 @@ func (r noContentResponse) visit(w http.ResponseWriter) error {
 	return nil
 }
 
-func (r noContentResponse) VisitLogoutResponse(w http.ResponseWriter) error    { return r.visit(w) }
+// VisitLogoutResponse отправляет 204 после завершения текущего сеанса.
+func (r noContentResponse) VisitLogoutResponse(w http.ResponseWriter) error { return r.visit(w) }
+
+// VisitLogoutAllResponse отправляет 204 после завершения всех сеансов.
 func (r noContentResponse) VisitLogoutAllResponse(w http.ResponseWriter) error { return r.visit(w) }
-func (r noContentResponse) VisitDeleteMeResponse(w http.ResponseWriter) error  { return r.visit(w) }
+
+// VisitDeleteMeResponse отправляет 204 после обезличивания учётной записи.
+func (r noContentResponse) VisitDeleteMeResponse(w http.ResponseWriter) error { return r.visit(w) }

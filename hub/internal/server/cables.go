@@ -29,7 +29,7 @@ const (
 
 var colorPattern = regexp.MustCompile(`^[0-9a-f]{6}$`)
 
-// ListCables отдаёт каталог кабелей команды.
+// ListCables отдаёт страницу каталога команды и общее число кабелей с теми же фильтрами.
 func (s *Server) ListCables(ctx context.Context, request api.ListCablesRequestObject) (api.ListCablesResponseObject, error) {
 	filter, limit, offset, sort, descending, err := cableListParams(request.Params)
 	if err != nil {
@@ -69,7 +69,7 @@ func (s *Server) ListCables(ctx context.Context, request api.ListCablesRequestOb
 	return api.ListCables200JSONResponse{Items: items, Total: int(total)}, nil
 }
 
-// GetCable отдаёт кабель участнику его команды.
+// GetCable отдаёт кабель участнику действующей команды. При отсутствии доступа возвращает 404 (ADR-023).
 func (s *Server) GetCable(ctx context.Context, request api.GetCableRequestObject) (api.GetCableResponseObject, error) {
 	allowed, err := s.q.CanReadCable(ctx, store.CanReadCableParams{ID: request.CableId, UserID: sessionFrom(ctx).user.ID})
 	if err != nil {
@@ -111,8 +111,8 @@ func (s *Server) UpdateCable(ctx context.Context, request api.UpdateCableRequest
 	return api.UpdateCable200JSONResponse(result), nil
 }
 
-// applyCableUpdate применяет правку атрибутов к кабелю old, строка команды которого уже
-// заблокирована, и отдаёт новое состояние кабеля. Общая для PUT /cables/{id} и выгрузки.
+// applyCableUpdate применяет полную замену изменяемых атрибутов для PUT /cables/{id} и /sync/push.
+// Вызывается внутри транзакции после блокировки строки команды кабеля.
 func applyCableUpdate(ctx context.Context, q *store.Queries, old store.Cable, userID uuid.UUID, body *api.CableUpdate) (api.Cable, error) {
 	if old.ArchivedAt != nil {
 		return api.Cable{}, errCableArchived
@@ -124,6 +124,7 @@ func applyCableUpdate(ctx context.Context, q *store.Queries, old store.Cable, us
 		}
 		return api.Cable{}, versionConflict(current)
 	}
+	// Сохранённые результаты привязаны к схеме проводников исходного типа кабеля.
 	if string(body.CableType) != old.CableType {
 		n, err := q.CountCableTests(ctx, old.ID)
 		if err != nil {
@@ -146,6 +147,7 @@ func applyCableUpdate(ctx context.Context, q *store.Queries, old store.Cable, us
 	changes := cableChanges(old, body)
 	assigneeChanged := !sameUser(old.AssigneeID, body.AssigneeId)
 	if len(changes) > 0 || assigneeChanged {
+		// Новая версия защищает от устаревших правок, а change_seq делает правку видимой в pull.
 		seq, err := q.AdvanceChangeSeq(ctx, store.AdvanceChangeSeqParams{ID: old.TeamID, N: 1})
 		if err != nil {
 			return api.Cable{}, err
@@ -182,7 +184,8 @@ func applyCableUpdate(ctx context.Context, q *store.Queries, old store.Cable, us
 	return cableDetails(ctx, q, old.ID)
 }
 
-// DeleteCable окончательно удаляет кабель; тесты удаляются каскадом, записи журнала остаются.
+// DeleteCable даёт владельцу команды окончательно удалить кабель вместе с тестами.
+// Журнал сохраняет сведения об удалении и предыдущих действиях с кабелем.
 func (s *Server) DeleteCable(ctx context.Context, request api.DeleteCableRequestObject) (api.DeleteCableResponseObject, error) {
 	userID := sessionFrom(ctx).user.ID
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
@@ -231,6 +234,8 @@ func (s *Server) UnarchiveCable(ctx context.Context, request api.UnarchiveCableR
 	return api.UnarchiveCable200JSONResponse(cable), nil
 }
 
+// setCableArchived меняет версию, номер изменения и журнал только при переходе в архив или из него.
+// archivedAt == nil означает возврат кабеля в каталог.
 func (s *Server) setCableArchived(ctx context.Context, cableID uuid.UUID, archivedAt *time.Time, event string) (api.Cable, error) {
 	userID := sessionFrom(ctx).user.ID
 	var result api.Cable
@@ -291,6 +296,7 @@ func lockCable(ctx context.Context, q *store.Queries, cableID, userID uuid.UUID)
 	return cable, role, nil
 }
 
+// cableDetails загружает карточку с производными полями после проверки доступа вызывающим кодом.
 func cableDetails(ctx context.Context, q *store.Queries, cableID uuid.UUID) (api.Cable, error) {
 	row, err := q.GetCableDetails(ctx, cableID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -344,6 +350,8 @@ func sameUser(a, b *uuid.UUID) bool {
 	return a == b || (a != nil && b != nil && *a == *b)
 }
 
+// toAPICable собирает карточку из строки кабеля и статистики тестов.
+// У обезличенных пользователей в ссылках остаются только ID.
 func toAPICable(row store.GetCableDetailsRow) api.Cable {
 	cable := row.Cable
 	result := api.Cable{
@@ -388,7 +396,8 @@ func utcTime(t *time.Time) *time.Time {
 	return &utc
 }
 
-// cableListParams проверяет параметры каталога и подставляет значения по умолчанию.
+// cableListParams преобразует параметры каталога в общие фильтры для списка и подсчёта.
+// Без assignee фильтр отключён. Значение none оставляет кабели без ответственного.
 func cableListParams(params api.ListCablesParams) (filter store.CountCablesParams, limit, offset int64, sort string, descending bool, err error) {
 	var fields []api.FieldError
 	invalid := func(field, message string) {
@@ -495,6 +504,7 @@ func validCableType(cableType api.CableType) bool {
 	return false
 }
 
+// appendCableUpdateErrors проверяет атрибуты и наличие версии, на которой основана правка.
 func appendCableUpdateErrors(fields []api.FieldError, body *api.CableUpdate) []api.FieldError {
 	if body.Version < 1 {
 		fields = append(fields, api.FieldError{Field: "version", Message: "ожидается версия кабеля"})

@@ -66,8 +66,7 @@ type GetInvitationByIDRow struct {
 	TeamDeletedAt *time.Time
 }
 
-// Для отзыва: блокирует строку приглашения. Команда не должна быть удалена —
-// отзывать приглашение в удалённую команду нет смысла, и это скрывает существование.
+// Блокирует приглашение для отзыва и отдаёт deleted_at команды для проверки в обработчике.
 func (q *Queries) GetInvitationByID(ctx context.Context, id uuid.UUID) (GetInvitationByIDRow, error) {
 	row := q.db.QueryRow(ctx, getInvitationByID, id)
 	var i GetInvitationByIDRow
@@ -187,8 +186,7 @@ UPDATE invitations SET revoked_at = now()
 WHERE id = $1 AND revoked_at IS NULL
 `
 
-// Отзывает только ещё действующее приглашение; число затронутых строк показывает,
-// было ли изменение (для записи в журнал).
+// Возвращает число затронутых строк, чтобы повторный отзыв дал 204 без новой записи в журнале.
 func (q *Queries) RevokeInvitation(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeInvitation, id)
 	if err != nil {
@@ -208,8 +206,7 @@ type UseInvitationParams struct {
 	ID     uuid.UUID
 }
 
-// Помечает приглашение использованным вступившим. Условие used_by IS NULL — страховка
-// на случай, если блокировка строки не удержала (другой уровень изоляции, сбой).
+// ID пользователя и время записываются вместе. Условия сохраняют отметку о первом использовании.
 func (q *Queries) UseInvitation(ctx context.Context, arg UseInvitationParams) error {
 	_, err := q.db.Exec(ctx, useInvitation, arg.UsedBy, arg.ID)
 	return err

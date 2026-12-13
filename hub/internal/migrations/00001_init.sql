@@ -40,6 +40,8 @@ CREATE TABLE teams (
     deleted_at   timestamptz                           -- восстановление в течение 30 суток
 );
 
+-- В этой таблице хранятся и владельцы, и обычные участники. Удаление команды
+-- через deleted_at сохраняет состав на время, отведённое для восстановления.
 CREATE TABLE team_members (
     team_id    uuid        NOT NULL REFERENCES teams ON DELETE CASCADE,
     user_id    uuid        NOT NULL REFERENCES users,
@@ -66,6 +68,8 @@ CREATE TABLE invitations (
 );
 CREATE INDEX invitations_team_idx ON invitations (team_id);
 
+-- Архив хранится в той же таблице. Состояние кабеля отмечает archived_at.
+-- version защищает правки, change_seq отмечает изменение для загрузки в приложение.
 CREATE TABLE cables (
     id           uuid        PRIMARY KEY,          -- UUIDv7 из приложения
     team_id      uuid        NOT NULL REFERENCES teams ON DELETE CASCADE,
@@ -95,6 +99,8 @@ CREATE TABLE insights (
 -- Для дневного лимита обращений к модели: count(*) за текущие сутки.
 CREATE INDEX insights_created_idx ON insights (created_at);
 
+-- Результаты измерения хранятся вместе с версиями протокола и правил.
+-- Пометка недействительности оставляет тест в истории и исключает его из расчёта Health Score кабеля.
 CREATE TABLE tests (
     id                   uuid        PRIMARY KEY,  -- UUIDv7 из приложения
     cable_id             uuid        NOT NULL REFERENCES cables ON DELETE CASCADE,
@@ -102,7 +108,7 @@ CREATE TABLE tests (
     measured_at          timestamptz NOT NULL,     -- часы приложения
     received_at          timestamptz NOT NULL DEFAULT now(),
     device_id            text        NOT NULL,
-    pv                   smallint    NOT NULL,
+    pv                   smallint    NOT NULL,     -- версия протокола и таблицы частот АЧХ
     app_version          text        NOT NULL,
     rules_version        text        NOT NULL,
     firmware_version     text,
@@ -121,6 +127,7 @@ CREATE TABLE tests (
 );
 -- История кабеля, предыдущий и эталонный тест, последний тест для каталога.
 CREATE INDEX tests_cable_history_idx ON tests (cable_id, measured_at, id);
+-- Изменённые тесты отслеживаемых кабелей при загрузке по курсору.
 CREATE INDEX tests_cable_seq_idx     ON tests (cable_id, change_seq);
 
 -- Журнал действий команды. Ссылок на кабели и тесты нет намеренно:

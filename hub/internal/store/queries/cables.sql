@@ -1,5 +1,7 @@
 -- name: ListCables :many
 -- Каталог команды: производные значения считаются при запросе (data-model.md, раздел 6).
+-- Health Score берётся из последнего действительного теста.
+-- Число тестов и время последнего учитывают всю историю.
 -- Кабели без значения в поле сортировки идут последними в обоих направлениях.
 SELECT sqlc.embed(c),
        creator.nickname AS creator_nickname, creator.deleted_at AS creator_deleted_at,
@@ -86,7 +88,7 @@ CROSS JOIN LATERAL (
 WHERE c.id = @id;
 
 -- name: CanReadCable :one
--- Удалённая команда не видна, как и в GetMemberTeam.
+-- Достаточно членства в действующей команде. Архивный кабель остаётся доступен для чтения.
 SELECT EXISTS (
     SELECT 1 FROM cables c
     JOIN teams t ON t.id = c.team_id AND t.deleted_at IS NULL
@@ -107,6 +109,7 @@ SELECT count(*) FROM tests
 WHERE cable_id = @cable_id;
 
 -- name: UpdateCable :exec
+-- Ожидается проверенная версия под блокировкой команды. Обновляются version и номер для pull.
 UPDATE cables
 SET name = @name, cable_type = @cable_type, color = @color, note = @note, assignee_id = @assignee_id,
     version = version + 1, updated_at = now(), change_seq = @change_seq
@@ -118,5 +121,6 @@ SET archived_at = @archived_at, version = version + 1, updated_at = now(), chang
 WHERE id = @id;
 
 -- name: DeleteCable :exec
+-- Тесты удаляются каскадом, ссылки в журнале сохраняются.
 DELETE FROM cables
 WHERE id = @id;

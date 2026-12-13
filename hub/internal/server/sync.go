@@ -36,8 +36,9 @@ var cableConductors = map[string][]string{
 	string(api.Xlr):     {"pin1", "pin2", "pin3"},
 }
 
-// SyncPush принимает пакет новых кабелей, правок и тестов. Пакет — одна транзакция,
-// у каждого объекта своя точка сохранения: отказ по объекту откатывает только его.
+// SyncPush принимает пакет новых кабелей, правок и тестов. Порядок позволяет правкам
+// и тестам ссылаться на кабель из того же пакета (sync.md, раздел 3).
+// В одной транзакции у каждого объекта своя точка сохранения (ADR-023).
 func (s *Server) SyncPush(ctx context.Context, request api.SyncPushRequestObject) (api.SyncPushResponseObject, error) {
 	body := request.Body
 	if len(body.Cables)+len(body.CableUpdates)+len(body.Tests) > pushMaxItems {
@@ -100,8 +101,9 @@ func (s *Server) SyncPush(ctx context.Context, request api.SyncPushRequestObject
 	return result, nil
 }
 
-// SyncPull отдаёт изменения отслеживаемых кабелей команды после курсора. Все запросы
-// идут по одному снимку БД, поэтому кабели, тесты, удалённые кабели и курсор согласованы.
+// SyncPull отдаёт изменения отслеживаемых кабелей и их тестов после курсора команды.
+// Все выборки идут из одного снимка БД, поэтому курсор не опережает выданные данные
+// (sync.md, раздел 5).
 func (s *Server) SyncPull(ctx context.Context, request api.SyncPullRequestObject) (api.SyncPullResponseObject, error) {
 	body := request.Body
 	var fields []api.FieldError
@@ -114,6 +116,7 @@ func (s *Server) SyncPull(ctx context.Context, request api.SyncPullRequestObject
 	if len(fields) > 0 {
 		return nil, validationError(fields...)
 	}
+	// Повторяющийся ID учитывается один раз, в том числе в списке удалённых кабелей.
 	ids := slices.Clone(body.Cables)
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	ids = slices.Compact(ids)
@@ -132,6 +135,7 @@ func (s *Server) SyncPull(ctx context.Context, request api.SyncPullRequestObject
 			return err
 		}
 
+		// Дополнительная строка показывает, нужна ли следующая страница.
 		testRows, err := q.ListSyncTests(ctx, store.ListSyncTestsParams{
 			TeamID:    body.TeamId,
 			Ids:       ids,
@@ -159,6 +163,7 @@ func (s *Server) SyncPull(ctx context.Context, request api.SyncPullRequestObject
 		if err != nil {
 			return err
 		}
+		// Удаления определяются по присланным ID даже при отсутствии новых тестов и правок.
 		deleted, err := q.ListMissingCables(ctx, store.ListMissingCablesParams{TeamID: body.TeamId, Ids: ids})
 		if err != nil {
 			return err
@@ -197,7 +202,7 @@ type push struct {
 	tx     pgx.Tx
 	q      *store.Queries
 	userID uuid.UUID
-	// Заблокированные команды пакета: true — пользователь участник действующей команды.
+	// Кэш проверки доступа к командам пакета. true означает членство в действующей команде.
 	teams map[uuid.UUID]bool
 }
 
@@ -374,7 +379,7 @@ func (p *push) updateCable(ctx context.Context, q *store.Queries, item api.Cable
 // uploadTest сохраняет тест. Повтор с тем же ID и содержимым принимается снова,
 // с другим содержимым — id_conflict (data-model.md, раздел 5.3).
 func (p *push) uploadTest(ctx context.Context, q *store.Queries, item api.NewTest) error {
-	// Частоты АЧХ добавляет сервер при выдаче, в БД они не хранятся.
+	// Нормализуем тест перед записью и сравнением повторов. Частоты АЧХ добавятся при чтении по pv.
 	if item.Results.FreqResponse != nil {
 		item.Results.FreqResponse.F = nil
 	}
@@ -391,13 +396,14 @@ func (p *push) uploadTest(ctx context.Context, q *store.Queries, item api.NewTes
 	if err != nil {
 		return err
 	}
-	// Хеш считается по всему, что прислало приложение, включая ID кабеля.
+	// Хеш связывает ID теста с нормализованной выгрузкой, включая ID кабеля (data-model.md, раздел 5.3).
 	payload, err := json.Marshal(item)
 	if err != nil {
 		return err
 	}
 	hash := sha256.Sum256(payload)
 
+	// Уже принятый тест можно повторить и после архивирования кабеля.
 	existing, err := q.GetTest(ctx, item.Id)
 	if err == nil {
 		if !bytes.Equal(existing.PayloadHash, hash[:]) {
@@ -465,14 +471,16 @@ func (p *push) uploadTest(ctx context.Context, q *store.Queries, item api.NewTes
 	})
 }
 
+// cableResult собирает результат по одному кабелю. При конфликте версии клиент получает
+// актуальное состояние для разрешения конфликта.
 func cableResult(id uuid.UUID, cable api.Cable, rejected *problem) api.PushCableResult {
 	if rejected != nil {
-		// Актуальный кабель в отказе есть только при version_conflict.
 		return api.PushCableResult{Id: id, Status: api.Rejected, Error: itemError(rejected), Cable: rejected.cable}
 	}
 	return api.PushCableResult{Id: id, Status: api.Accepted, Cable: &cable}
 }
 
+// itemError переносит код и ошибки полей в компактный формат ответа для отдельного объекта.
 func itemError(p *problem) *api.ItemError {
 	result := &api.ItemError{Code: p.code}
 	detail := p.detail
@@ -489,7 +497,7 @@ func itemError(p *problem) *api.ItemError {
 	return result
 }
 
-// testMetaErrors проверяет поля теста, не зависящие от кабеля.
+// testMetaErrors проверяет общие метаданные и пригодность результатов для записи в jsonb.
 func testMetaErrors(item api.NewTest, results []byte) []api.FieldError {
 	var fields []api.FieldError
 	invalid := func(field, message string) {
@@ -537,7 +545,7 @@ func testMetaErrors(item api.NewTest, results []byte) []api.FieldError {
 	return fields
 }
 
-// testResultErrors проверяет структуру результатов по типу кабеля (data-model.md, раздел 4).
+// testResultErrors сверяет измерения с типом кабеля и таблицей частот протокола (data-model.md, раздел 4).
 func testResultErrors(r api.TestResults, cableType string, pv int) []api.FieldError {
 	var fields []api.FieldError
 	invalid := func(field, message string) {
@@ -561,6 +569,7 @@ func testResultErrors(r api.TestResults, cableType string, pv int) []api.FieldEr
 			{"pin2", c.Conductors.Pin2},
 			{"pin3", c.Conductors.Pin3},
 		}
+		// Для каждого типа ожидается свой набор проводников без пропусков и дополнений.
 		want := cableConductors[cableType]
 		for _, item := range conductors {
 			if (item.conductor != nil) != slices.Contains(want, item.name) {
@@ -603,6 +612,7 @@ func testResultErrors(r api.TestResults, cableType string, pv int) []api.FieldEr
 		default:
 			invalid("freq_response.status", "ожидается excellent, ok или fail")
 		}
+		// Отклонения идут в порядке частот таблицы pv, поэтому длины должны совпасть.
 		if points := len(freqTables[pv]); len(f.V) != points {
 			invalid("freq_response.v", "ожидается точек: "+strconv.Itoa(points))
 		}

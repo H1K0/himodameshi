@@ -1,5 +1,5 @@
 -- name: ListCableTests :many
--- История кабеля с автором, автором пометки и комментарием; столбцы те же, что в GetTestDetails.
+-- Полная история кабеля, включая недействительные тесты. Столбцы те же, что в GetTestDetails.
 SELECT sqlc.embed(t),
        author.nickname AS author_nickname, author.deleted_at AS author_deleted_at,
        invalidator.nickname AS invalidator_nickname, invalidator.deleted_at AS invalidator_deleted_at,
@@ -37,6 +37,7 @@ SELECT cable_id FROM tests
 WHERE id = @id;
 
 -- name: GetPreviousValidTestID :one
+-- Пара (measured_at, id) задаёт порядок и при совпадении времени измерения.
 SELECT id FROM tests
 WHERE cable_id = @cable_id AND invalidated_at IS NULL
   AND (measured_at, id) < (@measured_at::timestamptz, @id::uuid)
@@ -49,6 +50,7 @@ WHERE cable_id = @cable_id AND invalidated_at IS NULL
 ORDER BY measured_at, id LIMIT 1;
 
 -- name: SetTestInvalidation :exec
+-- Обновляет только пометку и change_seq. Приложение получает пометку при следующем pull.
 UPDATE tests
 SET invalidated_at = @invalidated_at, invalidated_by = @invalidated_by,
     invalidation_reason = @invalidation_reason, change_seq = @change_seq

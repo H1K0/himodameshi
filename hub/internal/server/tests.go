@@ -25,7 +25,7 @@ var freqTables = map[int][]int{
 	},
 }
 
-// ListCableTests отдаёт историю тестов кабеля участнику его команды.
+// ListCableTests отдаёт участнику команды историю кабеля, включая недействительные тесты.
 func (s *Server) ListCableTests(ctx context.Context, request api.ListCableTestsRequestObject) (api.ListCableTestsResponseObject, error) {
 	descending, limit, offset, fields := pageParams(request.Params.Order, request.Params.Limit, request.Params.Offset)
 	if len(fields) > 0 {
@@ -77,6 +77,7 @@ func (s *Server) GetTest(ctx context.Context, request api.GetTestRequestObject) 
 	if err != nil {
 		return nil, err
 	}
+	// Для сравнения подходят действительные тесты того же кабеля (data-model.md, раздел 6).
 	previous, err := optionalTestID(s.q.GetPreviousValidTestID(ctx, store.GetPreviousValidTestIDParams{
 		CableID:    test.CableId,
 		MeasuredAt: test.MeasuredAt,
@@ -89,6 +90,7 @@ func (s *Server) GetTest(ctx context.Context, request api.GetTestRequestObject) 
 	if err != nil {
 		return nil, err
 	}
+	// При просмотре самого эталона ссылка на него остаётся пустой.
 	if reference != nil && *reference == test.Id {
 		reference = nil
 	}
@@ -162,8 +164,9 @@ type testInvalidationChange struct {
 	reason string
 }
 
-// changeTestInvalidation применяет изменение пометки к тесту действующего кабеля;
-// change возвращает nil, если менять нечего.
+// changeTestInvalidation применяет пометку и пишет в журнал под блокировкой команды.
+// change возвращает nil для повтора без изменений. При изменении пометки change_seq теста
+// продвигается, поэтому приложение получит обновлённый тест при следующем pull.
 func (s *Server) changeTestInvalidation(ctx context.Context, testID uuid.UUID, change func(store.Test) *testInvalidationChange) (api.Test, error) {
 	userID := sessionFrom(ctx).user.ID
 	var result api.Test
@@ -225,6 +228,8 @@ func (s *Server) changeTestInvalidation(ctx context.Context, testID uuid.UUID, c
 	return result, err
 }
 
+// checkCableReadable проверяет доступ к кабелю перед чтением его тестов.
+// Для отсутствующего и недоступного кабеля возвращает один и тот же 404 (ADR-023).
 func (s *Server) checkCableReadable(ctx context.Context, cableID uuid.UUID) error {
 	allowed, err := s.q.CanReadCable(ctx, store.CanReadCableParams{ID: cableID, UserID: sessionFrom(ctx).user.ID})
 	if err != nil {
@@ -247,6 +252,7 @@ func testDetails(ctx context.Context, q *store.Queries, testID uuid.UUID) (api.T
 	return toAPITest(row)
 }
 
+// optionalTestID превращает отсутствие подходящего теста в пустую ссылку для сравнения.
 func optionalTestID(id uuid.UUID, err error) (*uuid.UUID, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -257,6 +263,7 @@ func optionalTestID(id uuid.UUID, err error) (*uuid.UUID, error) {
 	return &id, nil
 }
 
+// toAPITest восстанавливает частоты АЧХ по pv и добавляет к измерению сведения для ответа API.
 func toAPITest(row store.GetTestDetailsRow) (api.Test, error) {
 	test := row.Test
 	result := api.Test{

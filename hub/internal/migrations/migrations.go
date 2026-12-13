@@ -10,10 +10,12 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
+// Миграции поставляются внутри бинарника /hub в образе distroless (ADR-015).
+//
 //go:embed *.sql
 var files embed.FS
 
-// Up применяет все новые миграции.
+// Up применяет ещё не выполненные миграции Goose через переданный пул.
 func Up(ctx context.Context, pool *pgxpool.Pool) error {
 	db := stdlib.OpenDBFromPool(pool)
 	defer db.Close()

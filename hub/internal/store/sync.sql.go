@@ -75,6 +75,7 @@ type InsertTestParams struct {
 	ChangeSeq        int64
 }
 
+// Ноль затронутых строк означает, что тест с таким ID вставили в другой команде одновременно.
 func (q *Queries) InsertTest(ctx context.Context, arg InsertTestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertTest,
 		arg.ID,
@@ -174,7 +175,8 @@ type ListMissingCablesParams struct {
 	TeamID uuid.UUID
 }
 
-// Отслеживаемые кабели, которых в команде больше нет: удалены или не из этой команды.
+// Удаления определяются по присланным ID и текущим строкам команды (sync.md, раздел 5.5).
+// В список попадают также ID чужих кабелей. Архивные остаются в команде.
 func (q *Queries) ListMissingCables(ctx context.Context, arg ListMissingCablesParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listMissingCables, arg.Ids, arg.TeamID)
 	if err != nil {
@@ -235,7 +237,8 @@ type ListSyncCablesRow struct {
 	TestCount         int64
 }
 
-// Изменённые отслеживаемые кабели страницы загрузки; столбцы те же, что в GetCableDetails.
+// Изменённые отслеживаемые кабели между предыдущим и новым курсором.
+// Столбцы те же, что в GetCableDetails.
 func (q *Queries) ListSyncCables(ctx context.Context, arg ListSyncCablesParams) ([]ListSyncCablesRow, error) {
 	rows, err := q.db.Query(ctx, listSyncCables,
 		arg.TeamID,

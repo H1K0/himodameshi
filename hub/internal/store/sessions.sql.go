@@ -74,6 +74,7 @@ type GetActiveSessionRow struct {
 	User      User
 }
 
+// Загружает сеанс с профилем. Срок проверяется по часам PostgreSQL.
 func (q *Queries) GetActiveSession(ctx context.Context, tokenHash []byte) (GetActiveSessionRow, error) {
 	row := q.db.QueryRow(ctx, getActiveSession, tokenHash)
 	var i GetActiveSessionRow
@@ -101,6 +102,7 @@ type RevokeOtherSessionsParams struct {
 	KeepID int64
 }
 
+// При смене пароля сохраняет текущий сеанс и отзывает остальные.
 func (q *Queries) RevokeOtherSessions(ctx context.Context, arg RevokeOtherSessionsParams) error {
 	_, err := q.db.Exec(ctx, revokeOtherSessions, arg.UserID, arg.KeepID)
 	return err
