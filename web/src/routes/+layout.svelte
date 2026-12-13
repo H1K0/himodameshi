@@ -1,15 +1,21 @@
+<!-- 
+  Корневой макет приложения.
+  Отвечает за общий каркас: оранжевый сайдбар с меню и кнопкой выхода.
+  Скрывает сайдбар на странице логина (/login) и выводит только контент.
+-->
 <script lang="ts">
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { userProfile } from '#lib/store.svelte';
   import '../app.css'; 
   
-  let { children } = $props();
+  let { children } = $props(); // Сюда SvelteKit передает содержимое конкретной страницы
 
-  // Функция выхода
+  // --- Выход из системы ---
+  // Отправляем запрос на сервер, чтобы удалить Cookie-сессию,
+  // затем сбрасываем локальное состояние и идем на логин.
   async function handleLogout() {
     try {
-      // Отправляем запрос на сервер, чтобы убить сессию (удалить Cookie)
       await fetch('/api/v1/auth/logout', {
         method: 'POST',
         credentials: 'include'
@@ -18,18 +24,21 @@
       console.error('Не удалось выйти на сервере', e);
     }
 
-    // В любом случае сбрасываем локальный статус и идем на логин
     userProfile.isAuthenticated = false;
     userProfile.username = '';
     goto('/login');
   }
 </script>
 
+<!-- 
+  Проверяем текущий маршрут: 
+  если это НЕ страница логина, показываем сайдбар и контент.
+  Если это логин — только контент (без меню).
+-->
 {#if page.url.pathname !== '/login'}
   <div class="app-container">
-    <!-- Сайдбар -->
+    <!-- Сайдбар (виден только авторизованным) -->
     <aside class="sidebar">
-      <!-- Логотип -->
       <div class="logo-wrapper">
         <img src="/logo.png" alt="Himo Logo" class="logo-img" />
       </div>
@@ -43,23 +52,23 @@
         </a>
       </nav>
 
-      <!-- Кнопка выхода -->
       <button class="logout-btn" onclick={handleLogout}>Выход</button>
     </aside>
 
-    <!-- Основной контент -->
+    <!-- Основной контент: здесь рендерится текущая страница -->
     <main class="main-content">
       {@render children()}
     </main>
   </div>
 {:else}
-  <!-- Если мы на странице логина, показываем ТОЛЬКО контент (без сайдбара) -->
+  <!-- Страница логина: сайдбар скрыт, контент на весь экран -->
   <main class="login-layout">
     {@render children()}
   </main>
 {/if}
 
 <style>
+  /* --- Общий каркас приложения --- */
   .app-container {
     display: flex;
     width: 100vw;
@@ -70,7 +79,7 @@
     overflow: hidden;
   }
 
-  /* --- Оранжевый Сайдбар --- */
+  /* --- Оранжевый сайдбар --- */
   .sidebar {
     width: 280px;
     background-color: #ff7a00;
@@ -95,6 +104,7 @@
     object-fit: contain;
   }
 
+  /* --- Навигация --- */
   .nav-menu {
     display: flex;
     flex-direction: column;
@@ -129,6 +139,7 @@
     box-shadow: 0 4px 10px rgba(0,0,0,0.15);
   }
 
+  /* --- Кнопка выхода --- */
   .logout-btn {
     margin-top: auto;
     width: 100%;
@@ -148,7 +159,7 @@
     border-color: #fff;
   }
 
-  /* --- Контент --- */
+  /* --- Основной контент --- */
   .main-content {
     flex: 1;
     display: flex;
@@ -161,6 +172,7 @@
     overflow-y: auto;
   }
 
+  /* --- Страница логина (без сайдбара) --- */
   .login-layout {
     width: 100vw;
     height: 100vh;

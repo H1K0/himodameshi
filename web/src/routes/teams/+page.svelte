@@ -1,75 +1,99 @@
+<!-- Экран команд -->
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
 
-  // Список команд с сервера
-  let teams = $state<any[]>([]);
-  let isLoading = $state(true);
-  let errorMessage = $state('');
+  // --- СОСТОЯНИЯ СТРАНИЦЫ ---
+  let teams = $state<any[]>([]);       // Список команд, загруженных с сервера
+  let isLoading = $state(true);        // Флаг загрузки (показываем пустой экран, пока грузим)
+  let errorMessage = $state('');       // Текст ошибки, если что-то пошло не так
 
-  // Состояния экранов
-  let isCreating = $state(false);
-  let newTeamName = $state('');
-  let isSubmitting = $state(false);
+  // Состояния для экрана создания
+  let isCreating = $state(false);      // Показывать ли форму создания
+  let newTeamName = $state('');        // Название новой команды
+  let isSubmitting = $state(false);    // Флаг отправки (блокирует кнопку "Создать")
 
-  // Состояния для редактирования
-  let editingTeamId = $state<string | null>(null);
-  let editName = $state('');
-  let isEditingName = $state(false);
-  let inviteInput = $state('');
-  let invitedUsers = $state<string[]>([]);
+  // Состояния для экрана настроек
+  let editingTeamId = $state<string | null>(null); // ID команды, которую редактируем (null = экран списка)
+  let editName = $state('');                       // Новое название команды
+  let isEditingName = $state(false);               // Режим редактирования названия (вкл/выкл)
+  let inviteInput = $state('');                    // Логин приглашаемого пользователя
+  let invitedUsers = $state<string[]>([]);         // Список приглашенных (локально, для UI)
 
-  // Загружаем команды и их участников
+// --- ЗАГРУЗКА КОМАНД И УЧАСТНИКОВ ---
+  // Делаем два этапа: 
+  // 1. Получаем список команд.
+  // 2. Для каждой команды отдельно запрашиваем её участников.
   async function loadTeams() {
     isLoading = true;
     try {
+      // Этап 1: запрашиваем список команд у сервера
       const res = await fetch('/api/v1/teams', { credentials: 'include' });
       
       if (res.ok) {
         const data = await res.json();
         const fetchedTeams = data.items || [];
         
-        // Безопасно загружаем участников для каждой команды
+        // Этап 2: для каждой команды запрашиваем участников.
+        // Используем временный массив teamsWithMembers, чтобы не менять основной teams до конца загрузки.
         const teamsWithMembers = [];
+        
         for (const team of fetchedTeams) {
-          let membersList = [];
+          let membersList = []; // По умолчанию список пустой
+          
           try {
+            // Отдельный запрос за участниками конкретной команды
             const membersRes = await fetch(`/api/v1/teams/${team.id}/members`, { credentials: 'include' });
             if (membersRes.ok) {
               const membersData = await membersRes.json();
               membersList = membersData.items || [];
             }
           } catch (e) {
+            // Если участники одной команды не загрузились — не ломаем загрузку остальных,
+            // просто пишем ошибку в консоль (список останется пустым).
             console.error(`Не удалось загрузить участников для ${team.name}`, e);
           }
+          
+          // Склеиваем данные команды с её участниками и добавляем в новый массив
           teamsWithMembers.push({ ...team, membersList });
         }
 
+        // Заменяем старый список команд новым (с участниками). Svelte перерисует UI.
         teams = teamsWithMembers;
+        
       } else if (res.status === 401) {
+        // Если сессия истекла — перенаправляем на страницу входа
         goto('/login');
       } else {
+        // Любая другая ошибка (500, 403 и т.д.)
         errorMessage = `Не удалось загрузить команды (Код: ${res.status})`;
       }
     } catch (e) {
+      // Сетевая ошибка (сервер недоступен, нет интернета)
       console.error(e);
       errorMessage = 'Сервер недоступен';
     } finally {
+      // Выключаем индикатор загрузки в любом случае (успех или ошибка)
       isLoading = false;
     }
   }
 
+  // Запускаем загрузку при открытии страницы
   onMount(() => {
     loadTeams();
   });
 
-  // Создание команды
+  // --- СОЗДАНИЕ КОМАНДЫ ---
   async function createTeam() {
+    // Проверка: не отправляем пустое название
     if (newTeamName.trim() === '') return;
+    
     isSubmitting = true;
     errorMessage = '';
 
     try {
+      // Отправляем POST-запрос на создание команды
       const res = await fetch('/api/v1/teams', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -78,25 +102,30 @@
       });
 
       if (res.ok) {
+        // Команда создана — добавляем её в список (пока без участников)
         const newTeam = await res.json();
-        // Сразу добавляем созданную команду в список с пустым списком участников
         teams.push({ ...newTeam, membersList: [] }); 
+        
+        // Сбрасываем форму и закрываем экран создания
         newTeamName = '';
         isCreating = false;
+        
         // Перезагружаем список, чтобы подтянуть создателя как участника
         loadTeams();
       } else {
+        // Ошибка от сервера — показываем код
         const errorData = await res.json().catch(() => ({}));
         errorMessage = `Ошибка ${res.status}: ${errorData.code || 'Неизвестная ошибка'}`;
       }
     } catch (e) {
+      // Сетевая ошибка (сервер недоступен)
       errorMessage = 'Сервер недоступен';
     } finally {
-      isSubmitting = false;
+      isSubmitting = false; // Выключаем кнопку "Создание..."
     }
   }
 
-  // Удаление команды
+  // --- УДАЛЕНИЕ КОМАНДЫ ---
   async function deleteTeam(id: string) {
     if (!confirm('Вы уверены, что хотите удалить команду?')) return;
     errorMessage = '';
@@ -106,8 +135,10 @@
         method: 'DELETE',
         credentials: 'include'
       });
-
+      //Если сервер сказал, что удаление прошло успешно (код 200 или 204), 
+      // то убираем эту команду из списка на экране, чтобы она не висела там до перезагрузки страницы.
       if (res.ok || res.status === 204) {
+        // Убираем команду из локального списка
         teams = teams.filter((t: any) => t.id !== id);
       } else {
         errorMessage = 'Не удалось удалить команду';
@@ -117,7 +148,8 @@
     }
   }
 
-  // Открытие настроек
+  // --- ОТКРЫТИЕ НАСТРОЕК ---
+  // Заполняем поля для редактирования данными выбранной команды
   function openSettings(id: string) {
     const team = teams.find((t: any) => t.id === id);
     if (!team) return;
@@ -133,7 +165,8 @@
     isEditingName = !isEditingName;
   }
 
-  // Сохранение настроек
+  // --- СОХРАНЕНИЕ НАСТРОЕК ---
+  // Отправляем PATCH-запрос с новым названием команды
   async function saveSettings() {
     if (!editingTeamId) return;
     
@@ -147,10 +180,11 @@
 
       if (res.ok) {
         const updatedTeam = await res.json();
+        // Обновляем название в локальном списке
         const index = teams.findIndex((t: any) => t.id === editingTeamId);
         if (index !== -1) teams[index].name = updatedTeam.name;
         
-        editingTeamId = null;
+        editingTeamId = null; // Возвращаемся к списку
       } else {
         errorMessage = 'Не удалось сохранить настройки';
       }
@@ -159,6 +193,8 @@
     }
   }
 
+  // --- ПРИГЛАШЕНИЕ УЧАСТНИКОВ (ПОКА ЛОКАЛЬНО) ---
+  // В реальности здесь должен быть запрос к API /invitations
   function inviteUser() {
     if (inviteInput.trim() !== '' && !invitedUsers.includes(inviteInput)) {
       invitedUsers.push(inviteInput);
@@ -174,14 +210,16 @@
 <div class="teams-page">
   
   {#if isLoading}
-    <p style="color: #fff;">Загрузка команд...</p>
+    <!-- Пока грузим — пустой экран, чтобы не было мигания текста -->
+    <div style="height: 50vh;"></div>
   {:else}
     
+    <!-- Вывод ошибки, если есть -->
     {#if errorMessage}
       <div class="error-message" style="color: #ff4444; margin-bottom: 20px;">{errorMessage}</div>
     {/if}
 
-    <!-- ЭКРАН СОЗДАНИЯ -->
+    <!-- ==================== ЭКРАН СОЗДАНИЯ ==================== -->
     {#if isCreating}
       <div class="form-container">
         <h2 class="page-title">Создание новой команды</h2>
@@ -200,11 +238,12 @@
         </div>
       </div>
 
-    <!-- ЭКРАН НАСТРОЕК -->
+    <!-- ==================== ЭКРАН НАСТРОЕК ==================== -->
     {:else if editingTeamId !== null}
       <div class="form-container">
         <h2 class="page-title">Команда “{editName}”</h2>
         
+        <!-- Поле изменения названия -->
         <div class="input-wrapper">
           <input 
             type="text" 
@@ -216,13 +255,16 @@
           />
           <button class="input-icon-btn" onclick={toggleNameEdit} aria-label="Редактировать">
             {#if isEditingName}
+              <!-- Галочка (сохранить) -->
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
             {:else}
+              <!-- Карандаш (редактировать) -->
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
             {/if}
           </button>
         </div>
 
+        <!-- Поле приглашения участника -->
         <div class="input-wrapper">
           <input 
             type="text" 
@@ -241,6 +283,7 @@
           </button>
         </div>
 
+        <!-- Список приглашенных (локальный) -->
         {#if invitedUsers.length > 0}
           <div class="participants-container">
             {#each invitedUsers as user, index}
@@ -267,7 +310,7 @@
         </div>
       </div>
 
-    <!-- СПИСОК КОМАНД -->
+    <!-- ==================== СПИСОК КОМАНД ==================== -->
     {:else}
       <div class="teams-list">
         {#each teams as team (team.id)}
@@ -276,6 +319,7 @@
               <div class="team-header">
                 <h3 class="team-title">{team.name}</h3>
                 
+                <!-- Кнопки управления (только для не-личных команд) -->
                 {#if !team.is_personal}
                   <div class="team-controls">
                     <button class="icon-btn" onclick={() => openSettings(team.id)} aria-label="Настройки">
@@ -288,7 +332,7 @@
                 {/if}
               </div>
               
-              <!-- ВЫВОДИМ СПИСОК УЧАСТНИКОВ (ваша версия) -->
+              <!-- Список участников команды -->
               <div class="team-members-list">
                 <span class="team-participants-label">Участники: </span>
                 {#if team.membersList && team.membersList.length > 0}
@@ -303,6 +347,7 @@
               </div>
             </div>
             
+            <!-- Ссылка на кабели этой команды -->
             <a href="/teams/cables?id={team.id}" class="cables-link">Перейти в раздел кабелей</a>
           </div>
         {/each}
@@ -317,8 +362,10 @@
 </div>
 
 <style>
-  /* ... стили остаются без изменений ... */
+  /* --- Общий контейнер страницы --- */
   .teams-page { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; }
+
+  /* --- Экран создания и настроек --- */
   .form-container { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 600px; gap: 20px; }
   .page-title { color: #ffffff; font-size: 24px; font-weight: 700; margin: 0 0 20px 0; text-align: center; }
   .input-wrapper { position: relative; width: 100%; }
@@ -329,7 +376,8 @@
   .input-icon-btn { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #777; cursor: pointer; padding: 5px; display: flex; align-items: center; transition: all 0.2s; }
   .input-icon-btn:disabled { color: #333; cursor: default; }
   .input-icon-btn:not(:disabled):hover { color: #ff7a00; }
-  
+
+  /* --- Список приглашенных --- */
   .participants-container { width: 100%; background-color: #1a1a1a; border: 1px solid #333; border-radius: 20px; display: flex; flex-direction: column; overflow: hidden; margin-top: 10px; }
   .participant-row { display: flex; align-items: center; padding: 16px 24px; transition: background-color 0.2s; }
   .participant-row:hover { background-color: #222; }
@@ -338,31 +386,34 @@
   .remove-btn { background: none; border: none; color: #666; cursor: pointer; display: flex; align-items: center; padding: 4px; transition: color 0.2s; }
   .remove-btn:hover { color: #ff4444; }
   .divider { height: 1px; background-color: #333; margin: 0 24px; }
-  
+
+  /* --- Кнопки --- */
   .form-actions { display: flex; gap: 20px; width: 100%; justify-content: center; margin-top: 20px; }
   .btn { padding: 16px 40px; border-radius: 30px; font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; }
   .btn.primary { background-color: #ff7a00; color: #000; }
   .btn.primary:hover { background-color: #ff9933; }
   .btn.secondary { background-color: #1a1a1a; color: #fff; border-color: #333; }
   .btn.secondary:hover { border-color: #ff7a00; color: #ff7a00; }
-  
+
+  /* --- Список команд --- */
   .teams-list { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 700px; }
   .team-card { width: 100%; background-color: #1a1a1a; border: 1px solid #333; border-radius: 16px; padding: 24px 30px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4); box-sizing: border-box; }
   .team-info { display: flex; flex-direction: column; gap: 6px; }
   .team-header { display: flex; align-items: center; gap: 12px; }
   .team-title { margin: 0; font-size: 18px; font-weight: 700; color: #ffffff; }
-  
+
   .cables-link { color: #ff7a00; font-size: 14px; text-decoration: none; font-weight: 500; transition: text-shadow 0.2s ease; white-space: nowrap; }
   .cables-link:hover { text-shadow: 0 0 8px rgba(255, 122, 0, 0.6); text-decoration: underline; text-underline-offset: 4px; }
-  
+
   .create-team-btn { background-color: #1a1a1a; color: #ffffff; border: 1px solid #333; padding: 14px 40px; border-radius: 25px; font-size: 16px; font-weight: 500; cursor: pointer; transition: all 0.2s ease; margin-top: 20px; }
   .create-team-btn:hover { border-color: #ff7a00; color: #ff7a00; box-shadow: 0 0 15px rgba(255, 122, 0, 0.15); }
-  
+
   .team-controls { display: flex; gap: 8px; margin-left: 10px; }
   .icon-btn { background: none; border: none; color: #666; cursor: pointer; padding: 4px; display: flex; align-items: center; justify-content: center; transition: color 0.2s; }
   .icon-btn:hover { color: #ff7a00; }
   .icon-btn.delete:hover { color: #ff4444; }
 
+  /* --- Список участников --- */
   .team-members-list { font-size: 13px; color: #888; margin-top: 4px; line-height: 1.4; }
   .team-participants-label { color: #666; }
   .member-name { color: #ccc; }
