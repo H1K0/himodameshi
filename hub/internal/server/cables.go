@@ -71,12 +71,8 @@ func (s *Server) ListCables(ctx context.Context, request api.ListCablesRequestOb
 
 // GetCable отдаёт кабель участнику действующей команды. При отсутствии доступа возвращает 404 (ADR-023).
 func (s *Server) GetCable(ctx context.Context, request api.GetCableRequestObject) (api.GetCableResponseObject, error) {
-	allowed, err := s.q.CanReadCable(ctx, store.CanReadCableParams{ID: request.CableId, UserID: sessionFrom(ctx).user.ID})
-	if err != nil {
+	if err := s.checkCableReadable(ctx, request.CableId); err != nil {
 		return nil, err
-	}
-	if !allowed {
-		return nil, errNotFound
 	}
 	cable, err := cableDetails(ctx, s.q, request.CableId)
 	if err != nil {

@@ -345,14 +345,19 @@ func (s *Server) RemoveMember(ctx context.Context, request api.RemoveMemberReque
 // memberTeam отдаёт действующую команду с ролью запрашивающего пользователя.
 // Один код no_team_access покрывает удалённую команду, отсутствие команды и потерю членства (ADR-023).
 func (s *Server) memberTeam(ctx context.Context, q *store.Queries, teamID, userID uuid.UUID) (api.Team, error) {
-	row, err := q.GetMemberTeam(ctx, store.GetMemberTeamParams{ID: teamID, UserID: userID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return api.Team{}, errNoTeamAccess
-	}
+	row, err := loadTeamForMember(ctx, q, teamID, userID)
 	if err != nil {
 		return api.Team{}, err
 	}
 	return s.toAPITeam(ctx, row.Team, row.Role, row.MemberCount), nil
+}
+
+func loadTeamForMember(ctx context.Context, q *store.Queries, teamID, userID uuid.UUID) (store.GetMemberTeamRow, error) {
+	row, err := q.GetMemberTeam(ctx, store.GetMemberTeamParams{ID: teamID, UserID: userID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.GetMemberTeamRow{}, errNoTeamAccess
+	}
+	return row, err
 }
 
 // lockTeam блокирует строку команды и проверяет членство. Несуществующая команда неотличима

@@ -228,7 +228,7 @@ func (s *Server) changeTestInvalidation(ctx context.Context, testID uuid.UUID, c
 	return result, err
 }
 
-// checkCableReadable проверяет доступ к кабелю перед чтением его тестов.
+// checkCableReadable проверяет доступ к кабелю перед чтением карточки или тестов.
 // Для отсутствующего и недоступного кабеля возвращает один и тот же 404 (ADR-023).
 func (s *Server) checkCableReadable(ctx context.Context, cableID uuid.UUID) error {
 	allowed, err := s.q.CanReadCable(ctx, store.CanReadCableParams{ID: cableID, UserID: sessionFrom(ctx).user.ID})

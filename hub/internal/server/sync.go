@@ -127,10 +127,7 @@ func (s *Server) SyncPull(ctx context.Context, request api.SyncPullRequestObject
 	err := pgx.BeginTxFunc(ctx, s.db, opts, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 
-		team, err := q.GetMemberTeam(ctx, store.GetMemberTeamParams{ID: body.TeamId, UserID: userID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errNoTeamAccess
-		}
+		team, err := loadTeamForMember(ctx, q, body.TeamId, userID)
 		if err != nil {
 			return err
 		}
@@ -572,7 +569,9 @@ func testResultErrors(r api.TestResults, cableType string, pv int) []api.FieldEr
 		// Для каждого типа ожидается свой набор проводников без пропусков и дополнений.
 		want := cableConductors[cableType]
 		for _, item := range conductors {
-			if (item.conductor != nil) != slices.Contains(want, item.name) {
+			present := item.conductor != nil
+			expected := slices.Contains(want, item.name)
+			if present != expected {
 				invalid("continuity.conductors", "для "+cableType+" ожидаются "+strings.Join(want, ", "))
 				break
 			}
